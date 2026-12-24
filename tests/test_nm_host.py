@@ -13,7 +13,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from native_host.nm_host import NativeHostError, handle_request, serve
+from native_host.nm_host import (
+    NativeHostError,
+    _read_message,
+    _snapshot_url_folder,
+    _split_changes,
+    _stream_folder_watch,
+    handle_request,
+    serve,
+)
 
 
 def _encode_message(message: dict[str, object]) -> bytes:
@@ -368,7 +376,135 @@ class ServeTests(unittest.TestCase):
             self.assertTrue(response["ok"])
             self.assertTrue(response["watching"])
             self.assertEqual(response["requestId"], 9)
-            self.assertEqual(response["state"], {})
+            # The whole folder would exceed the browser's 1 MB limit and nobody reads it
+            self.assertNotIn("state", response)
+
+    def test_watch_folder_survives_a_missing_folder_and_unreadable_files(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir) / "RSS"
+            base.mkdir()
+            for name in ("a", "b"):
+                (base / f"{name}.url").write_text("[InternetShortcut]\nURL=https://e.test/x\n", encoding="utf-8")
+
+            def gone() -> None:
+                base.rename(base.with_name("away"))
+
+            def back() -> None:
+                base.with_name("away").rename(base)
+
+            def half_written() -> None:
+                (base / "a.url").write_text("", encoding="utf-8")
+
+            def deleted() -> None:
+                (base / "b.url").unlink()
+
+            steps = iter([gone, back, half_written, deleted])
+            stdout = io.BytesIO()
+            with patch("native_host.nm_host.time.sleep", side_effect=lambda _: next(steps)()):
+                _stream_folder_watch({"baseDir": str(base), "maxPolls": 4}, stdout)
+
+            stdout.seek(0)
+            _read_message(stdout)
+            event = _read_message(stdout)
+            self.assertEqual([entry["title"] for entry in event["changes"]["removed"]], ["b"])
+            self.assertIsNone(_read_message(stdout), "only the deleted file may be reported")
+
+    def test_watch_folder_never_reports_files_of_a_renamed_folder_as_deleted(self) -> None:
+        def entry(folder: Path, name: str) -> None:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{name}.url").write_text("[InternetShortcut]\nURL=https://e.test/x\n", encoding="utf-8")
+
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir) / "RSS"
+            for name in ("a", "b", "c"):
+                entry(base / "feed", name)
+
+            def renamed_and_created_anew() -> None:
+                base.rename(base.with_name("away"))
+                entry(base / "feed", "new")
+
+            def nothing() -> None:
+                pass
+
+            def subfolder_renamed() -> None:
+                (base / "feed").rename(base / "other")
+
+            def deleted() -> None:
+                (base / "other" / "new.url").unlink()
+
+            steps = iter([renamed_and_created_anew, nothing, subfolder_renamed, nothing, deleted])
+            stdout = io.BytesIO()
+            with patch("native_host.nm_host.time.sleep", side_effect=lambda _: next(steps)()):
+                _stream_folder_watch({"baseDir": str(base), "maxPolls": 5}, stdout)
+
+            stdout.seek(0)
+            _read_message(stdout)
+            removed = []
+            while event := _read_message(stdout):
+                removed += [item["relativePath"] for item in event["changes"]["removed"]]
+            self.assertEqual(removed, ["other/new.url"])
+
+    def test_watch_folder_survives_a_folder_that_disappears_while_it_is_read(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir) / "RSS"
+            base.mkdir()
+            for name in ("a", "b"):
+                (base / f"{name}.url").write_text("[InternetShortcut]\nURL=https://e.test/x\n", encoding="utf-8")
+            snapshot = _snapshot_url_folder(base)
+
+            reads = iter([snapshot])
+
+            def read(folder: Path) -> dict[str, dict[str, object]]:
+                first = next(reads, None)
+                if first is not None:
+                    return first
+                if folder.exists():
+                    folder.rename(folder.with_name("away"))
+                return {"a.url": snapshot["a.url"]}
+
+            stdout = io.BytesIO()
+            with (
+                patch("native_host.nm_host.time.sleep"),
+                patch("native_host.nm_host._snapshot_url_folder", side_effect=read),
+            ):
+                _stream_folder_watch({"baseDir": str(base), "maxPolls": 2}, stdout)
+
+            stdout.seek(0)
+            _read_message(stdout)
+            self.assertIsNone(_read_message(stdout))
+
+    def test_watch_folder_survives_a_folder_that_is_swapped_while_it_is_read(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir) / "RSS"
+            base.mkdir()
+            for name in ("a", "b"):
+                (base / f"{name}.url").write_text("[InternetShortcut]\nURL=https://e.test/x\n", encoding="utf-8")
+            reads = 0
+
+            def read(folder: Path) -> dict[str, dict[str, object]]:
+                nonlocal reads
+                reads += 1
+                state = _snapshot_url_folder(folder)
+                if reads == 2:
+                    folder.rename(folder.with_name("away"))
+                    folder.mkdir()
+                return state
+
+            stdout = io.BytesIO()
+            with (
+                patch("native_host.nm_host.time.sleep"),
+                patch("native_host.nm_host._snapshot_url_folder", side_effect=read),
+            ):
+                _stream_folder_watch({"baseDir": str(base), "maxPolls": 3}, stdout)
+
+            stdout.seek(0)
+            _read_message(stdout)
+            self.assertIsNone(_read_message(stdout))
+
+    def test_watch_folder_cuts_large_changes_into_small_events(self) -> None:
+        added = [{"path": str(index)} for index in range(450)]
+        events = list(_split_changes({"added": added, "removed": [], "modified": []}))
+        self.assertEqual([len(event["added"]) for event in events], [200, 200, 50])
 
     def test_script_entrypoint_imports_when_started_directly(self) -> None:
         host_script = Path(__file__).resolve().parents[1] / "native_host" / "nm_host.py"

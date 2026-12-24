@@ -1,5 +1,8 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+
+const messages = JSON.parse(fs.readFileSync(new URL("../_locales/de/messages.json", import.meta.url), "utf8"));
 
 afterEach(() => {
   delete globalThis.chrome;
@@ -29,9 +32,12 @@ class FakeElement {
     this.listeners[type] = handler;
   }
 
-  appendChild(child) {
-    this.children.push(child);
-    return child;
+  append(...children) {
+    this.children.push(...children);
+  }
+
+  replaceChildren(...children) {
+    this.children = children;
   }
 
   async click() {
@@ -108,8 +114,8 @@ function installPopupPage() {
 
   globalThis.chrome = {
     i18n: {
-      getMessage() {
-        return "";
+      getMessage(key, values = []) {
+        return messages[key].message.replace(/\$(\d)/g, (_, n) => values[n - 1]);
       }
     },
     runtime: {
@@ -160,15 +166,15 @@ test("popup autodiscovery add button exposes an accessible name for compact symb
   await elements.get("discoverBtn").click();
 
   const discoverSection = elements.get("discoverSection");
-  assert.equal(discoverSection.children.length, 1);
+  assert.equal(discoverSection.children.length, 2);
 
-  const actionRow = discoverSection.children[0];
+  const actionRow = discoverSection.children[1];
   assert.equal(actionRow.children.length, 2);
 
   const addButton = actionRow.children[1];
   assert.equal(addButton.textContent, "+");
-  assert.equal(addButton.title, "Feed hinzufügen: Beispiel Feed");
-  assert.equal(addButton.getAttribute("aria-label"), "Feed hinzufügen: Beispiel Feed");
+  assert.equal(addButton.title, "Beispiel Feed hinzufügen");
+  assert.equal(addButton.getAttribute("aria-label"), "Beispiel Feed hinzufügen");
 });
 
 test("popup feed rows expose list semantics and status context", async () => {
@@ -189,8 +195,7 @@ test("popup feed rows expose list semantics and status context", async () => {
 
   const feedItem = feedList.children[0];
   assert.equal(feedItem.getAttribute("role"), "listitem");
-  assert.equal(
-    feedItem.getAttribute("aria-label"),
-    "Feed: Nachrichten. Status: nie aktualisiert. Fehler: HTTP 500"
-  );
+  // Visible text, no second wording for screen readers
+  const text = (node) => [node.textContent, ...node.children.flatMap(text)].filter(Boolean);
+  assert.deepEqual(text(feedItem), ["Nachrichten", "noch nie geladen", "HTTP 500"]);
 });

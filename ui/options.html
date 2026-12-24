@@ -1,16 +1,18 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>RSS:BOOKSTORE Einstellungen</title>
+  <meta name="viewport" content="width=device-width">
+  <title data-i18n="optionsTitle">RSS-BOOKSTORE: Settings</title>
   <style>
-    /* RSS:BOOKSTORE Options — Terminal-Refined Design v2 */
+    /* RSS-BOOKSTORE Options — Terminal-Refined Design v2 */
     :root {
       --bg:               #0d1117;
       --surface:          #161b22;
       --surface2:         #1c2128;
       --text:             #c9d1d9;
-      --text-muted:       #6e7681;
+      --text-muted:       #8b949e;
+      --on-accent:        #0d1117;
       --text-bright:      #e6edf3;
       --border:           #21262d;
       --border-active:    #30363d;
@@ -41,7 +43,8 @@
         --surface:          #fff;
         --surface2:         #f0f2f5;
         --text:             #1f2328;
-        --text-muted:       #656d76;
+        --text-muted:       #57606a;
+        --on-accent:        #fff;
         --text-bright:      #1f2328;
         --border:           #d0d7de;
         --border-active:    #8c959f;
@@ -66,7 +69,8 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
       font-family: var(--font-sans);
-      font-size: 13px;
+      font-size: 14px;
+      line-height: 1.45;
       color: var(--text);
       background: var(--bg);
       max-width: 680px;
@@ -88,7 +92,6 @@
       color: var(--text-muted);
       font-size: 12px;
       margin-bottom: 28px;
-      font-family: var(--font-mono);
     }
 
     /* Section headers */
@@ -122,8 +125,11 @@
       border-color: var(--accent);
       box-shadow: 0 0 0 2px var(--accent-dim);
     }
-    input[type="checkbox"] { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; }
-    input[type="file"] { display: none; }
+    input[type="checkbox"] { accent-color: var(--accent); width: 18px; height: 18px; cursor: pointer; flex-shrink: 0; }
+    button, input:not([type="checkbox"]), select { min-height: 32px; }
+    button:focus-visible, summary:focus-visible, input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { opacity: .6; cursor: default; }
+    [hidden] { display: none !important; }
 
     /* Buttons */
     button {
@@ -140,13 +146,14 @@
     button:hover { border-color: var(--accent); color: var(--accent); }
     button.primary {
       background: var(--accent);
-      color: #0d1117;
+      color: var(--on-accent);
       border-color: var(--accent);
       font-weight: 700;
     }
     button.primary:hover {
       background: var(--accent-hover);
       border-color: var(--accent-hover);
+      color: var(--on-accent);
     }
     button.danger {
       border-color: var(--danger);
@@ -170,25 +177,25 @@
       transition: border-color var(--transition);
     }
     .feed-card:hover { border-color: var(--border-active); }
-    .feed-card.disabled { opacity: 0.45; }
+    .feed-card.disabled { border-style: dashed; }
+    .feed-card.disabled .feed-title { color: var(--text-muted); }
     .feed-card.has-error { border-color: var(--error); }
-    .feed-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .feed-title { font-weight: 600; font-size: 13px; color: var(--text-bright); }
+    .feed-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .feed-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; color: var(--text-bright); }
     .feed-url {
       font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 12px;
       color: var(--text-muted);
       word-break: break-all;
       margin-bottom: 8px;
     }
     .feed-error {
-      font-size: 11px;
+      font-size: 13px;
       color: var(--error);
       margin-bottom: 8px;
       padding: 4px 8px;
       background: var(--danger-dim);
       border-radius: 3px;
-      font-family: var(--font-mono);
     }
     .feed-permission {
       display: flex;
@@ -196,7 +203,7 @@
       gap: 8px;
       align-items: center;
       margin-bottom: 8px;
-      font-size: 11px;
+      font-size: 13px;
       color: var(--warn-text);
       padding: 6px 10px;
       background: var(--warn-bg);
@@ -207,16 +214,15 @@
       padding: 3px 8px;
       border-color: var(--warn-border);
       color: var(--warn-text);
-      font-size: 11px;
       background: transparent;
     }
     .feed-permission button:hover { background: var(--warn-bg); }
     .feed-controls {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 10px 18px;
       align-items: center;
-      font-size: 12px;
+      font-size: 13px;
     }
     .feed-controls label { display: flex; align-items: center; gap: 5px; }
     .feed-controls input[type="number"] { width: 65px; }
@@ -229,22 +235,18 @@
       gap: 8px;
       margin-bottom: 10px;
       flex-wrap: wrap;
-      font-size: 13px;
+      font-size: 14px;
     }
+    .settings-section label:has([type="checkbox"]) { flex-wrap: nowrap; }
     .settings-section input[type="number"] { width: 80px; }
     .settings-section input[type="text"] { flex: 1; min-width: 200px; }
+    .settings-section select { flex: 1; min-width: 200px; max-width: 100%; }
 
     /* Info/warning boxes */
-    .info-box {
-      font-size: 11px;
-      color: var(--info-text);
-      background: var(--info-bg);
-      border: 1px solid var(--info-border);
-      border-radius: var(--radius);
-      padding: 7px 12px;
-      margin-bottom: 12px;
-      font-family: var(--font-mono);
-    }
+    .hint { font-size: 13px; color: var(--text-muted); margin: -4px 0 14px; }
+    details { margin-bottom: 14px; }
+    summary { cursor: pointer; min-height: 28px; }
+    code { display: block; user-select: all; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: 12px; padding: 8px 10px; margin-top: 6px; background: var(--surface2); border: 1px solid var(--border-active); border-radius: var(--radius); }
 
     /* Toolbar */
     .toolbar {
@@ -253,12 +255,11 @@
       margin-bottom: 14px;
       flex-wrap: wrap;
     }
-    .toolbar button { font-size: 11px; padding: 5px 10px; }
+    .toolbar button { font-size: 12px; padding: 5px 10px; }
 
     /* Status */
     .status {
-      font-family: var(--font-mono);
-      font-size: 11px;
+      font-size: 13px;
       color: var(--success);
       margin-top: 8px;
       min-height: 18px;
@@ -268,10 +269,8 @@
     /* Empty */
     .empty {
       color: var(--text-muted);
-      font-style: italic;
       padding: 20px;
       text-align: center;
-      font-size: 12px;
     }
     .visually-hidden {
       position: absolute;
@@ -287,64 +286,72 @@
   </style>
 </head>
 <body>
-  <h1>RSS<span>:</span>BOOKSTORE</h1>
-  <div class="subtitle">power-user-edition · native-messaging + bidirektionaler-sync</div>
+  <h1 translate="no">RSS-BOOKSTORE</h1>
+  <p class="subtitle" data-i18n="subtitle">Feeds as bookmarks and, if you like, as files in a folder.</p>
 
-  <h2>Globale Einstellungen</h2>
+  <h2 data-i18n="addFeedHeader">Add a feed</h2>
+  <form id="addForm" class="add-section">
+    <label class="visually-hidden" for="feedUrl" data-i18n="feedUrlLabel">Feed address</label>
+    <input id="feedUrl" type="url" placeholder="https://example.com/feed.xml" aria-describedby="feedUrlHint">
+    <button id="addBtn" class="primary" data-i18n="add">Add</button>
+  </form>
+  <p id="feedUrlHint" class="hint" data-i18n="feedUrlHint">Your browser then asks whether the extension may read this website.</p>
+
+  <h2 data-i18n="feedsHeader">Your feeds</h2>
+  <div class="toolbar">
+    <button id="importOPMLBtn" data-i18n="importList">Import feed list (OPML)</button>
+    <button id="exportOPMLBtn" data-i18n="exportList">Export feed list (OPML)</button>
+    <button id="exportAllFoldersBtn" data-i18n="exportFiles">Save bookmarks as files</button>
+    <input type="file" id="opmlFileInput" accept=".opml,.xml,.txt" hidden>
+  </div>
+  <div id="feedStatus" class="status" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="feedList"></div>
+
+  <h2 data-i18n="settingsHeader">Settings</h2>
   <div class="settings-section">
     <label>
       <input type="checkbox" id="updateOnStartup" checked>
-      Bei Browserstart alle Feeds aktualisieren
+      <span data-i18n="updateOnStartup">Load all feeds when the browser starts</span>
     </label>
     <label>
-      Globales Intervall (Minuten, 0 = nur manuell/Start):
-      <input type="number" id="globalInterval" value="0" min="0">
+      <span data-i18n="globalInterval">Load all feeds every … minutes</span>
+      <input type="number" id="globalInterval" value="0" min="0" aria-describedby="globalIntervalHint">
     </label>
+    <p id="globalIntervalHint" class="hint" data-i18n="globalIntervalHint">0 = only at startup and when you click.</p>
     <label>
-      Bookmark-Stammordner:
-      <input type="text" id="rootFolderName" value="RSS">
+      <span data-i18n="rootFolder">Name of the bookmark folder</span>
+      <input type="text" id="rootFolderName" value="RSS" aria-describedby="rootFolderHint">
     </label>
-    <div class="info-box">Neue Feeds werden unter diesem Ordner in der Lesezeichenleiste angelegt.</div>
+    <p id="rootFolderHint" class="hint" data-i18n="rootFolderHint">You find it under “Other bookmarks”. A new name renames it.</p>
     <label>
       <input type="checkbox" id="deleteBookmarks">
-      Lesezeichen beim Deabonnieren löschen
+      <span data-i18n="deleteBookmarks">Also delete a feed's bookmarks when I remove it</span>
     </label>
-    <div class="info-box">Ohne diese Option bleiben Bookmark-Ordner beim Deabonnieren erhalten.</div>
     <label>
-      Sync-Modus:
+      <span data-i18n="mode">Save entries</span>
       <select id="syncMode">
-        <option value="BOOKMARKS">BOOKMARKS – nur Lesezeichen</option>
-        <option value="FOLDER">FOLDER – nur Ordner (.url-Dateien)</option>
-        <option value="SYNC">SYNC – bidirektional</option>
+        <option value="BOOKMARKS" data-i18n="modeBookmarks">as bookmarks only</option>
+        <option value="FOLDER" data-i18n="modeFolder">as files in a folder only</option>
+        <option value="SYNC" data-i18n="modeSync">as bookmarks and files, kept in sync</option>
       </select>
     </label>
-    <label>
-      Native-Export-Zielordner:
-      <input type="text" id="exportRoot" placeholder="C:\Users\Example\OneDrive\RSS-BOOKSTORE">
-      <button type="button" id="useDefaultExportRoot">OneDrive-Standard</button>
-    </label>
-    <div class="info-box">Wird nur bei FOLDER- und SYNC-Modus verwendet. Leer = automatisch ermitteln.</div>
+    <div id="folderSettings" hidden>
+      <p id="syncHint" class="hint" data-i18n="syncHint">If you delete a bookmark, its file is deleted, and the other way round.</p>
+      <label>
+        <span data-i18n="folder">Folder on your computer</span>
+        <input type="text" id="exportRoot" aria-describedby="folderHint">
+        <button type="button" id="useDefaultExportRoot" data-i18n="suggestFolder">Use OneDrive folder</button>
+      </label>
+      <p id="folderHint" class="hint" data-i18n="folderHint">Leave empty: “RSS-BOOKSTORE” in your OneDrive.</p>
+      <details id="setup">
+        <summary data-i18n="setupTitle">Set up the helper (once, Windows only)</summary>
+        <span data-i18n="setupHint">Open PowerShell in the extension's folder, run this command and restart the browser:</span>
+        <code id="setupCommand" translate="no"></code>
+      </details>
+    </div>
   </div>
-  <button id="saveSettings">Einstellungen speichern</button>
+  <button id="saveSettings" class="primary" data-i18n="save">Save settings</button>
   <div id="settingsStatus" class="status" role="status" aria-live="polite" aria-atomic="true"></div>
-
-  <h2>Neuen Feed hinzufügen</h2>
-  <div class="add-section">
-    <label class="visually-hidden" for="feedUrl">Feed-URL</label>
-    <input id="feedUrl" type="url" placeholder="https://example.com/feed.xml" aria-describedby="feedUrlHint">
-    <button id="addBtn" class="primary">Hinzufügen</button>
-  </div>
-  <div id="feedUrlHint" class="visually-hidden">RSS- oder Atom-Feed-URL eingeben, zum Beispiel https://example.com/feed.xml.</div>
-
-  <h2>Feeds</h2>
-  <div class="toolbar">
-    <button id="importOPMLBtn">OPML importieren</button>
-    <button id="exportOPMLBtn">OPML exportieren</button>
-    <button id="exportAllFoldersBtn">Einweg-Export (Ordner wählen)</button>
-    <input type="file" id="opmlFileInput" accept=".opml,.xml,.txt">
-  </div>
-  <div id="feedList"></div>
-  <div id="feedStatus" class="status" role="status" aria-live="polite" aria-atomic="true"></div>
 
   <script src="options.js" type="module"></script>
 </body>

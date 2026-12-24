@@ -45,49 +45,37 @@ powershell -NoProfile -ExecutionPolicy Bypass `
   -ExtensionId <deine-32-zeichen-id> -DryRun
 ```
 
-Erwartetes Ergebnis: Meldung `Native Messaging Host registered.`, keine Fehler.
-Registry-Schlüssel: `HKCU:\Software\Google\Chrome\NativeMessagingHosts\rss_bookstore_host`
+Erwartetes Ergebnis: Meldung `Registered com.file_bricks.rss_bookstore for …`, keine Fehler.
+Registry-Schlüssel: `HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.file_bricks.rss_bookstore`
 
 ---
 
-## Phase 3: Extension-Verbindung prüfen
+## Phase 3: Hilfsprogramm prüfen
 
-1. Extension-Popup öffnen (Icon in der Toolbar)
-2. **Status-Bar** zeigt: `Host connected` (grün)  
-   — NICHT: `Host unavailable` (dann Phase 2 wiederholen)
+1. Browser neu starten, Einstellungen der Erweiterung öffnen
+2. **Einträge speichern** auf „als Lesezeichen und Dateien, miteinander abgeglichen“ stellen
+3. Einen leeren Testordner eintragen, z. B. `C:\Temp\RSS-BOOKSTORE-test`
+4. **Einstellungen speichern** meldet „Gespeichert.“
 
----
-
-## Phase 4: Feed hinzufügen und SYNC prüfen
-
-### 4a — Testfeed hinzufügen
-
-1. Options öffnen (Zahnrad-Icon oder `chrome://extensions` → Details → Extension-Optionen)
-2. Feed-URL eintragen: `https://feeds.arstechnica.com/arstechnica/index` (öffentlicher Feed)
-3. **Hinzufügen** klicken
-4. Feed erscheint in der Liste
-
-### 4b — Export-Ordner konfigurieren
-
-1. In Options: **Export-Pfad** auf einen leeren lokalen Testordner setzen  
-   (z. B. `C:\Temp\RSS-BOOKSTORE-test`)
-2. Speichern
-
-### 4c — SYNC auslösen
-
-1. Popup öffnen → **SYNC** klicken
-2. Status: `Sync complete` (oder ähnliche Erfolgsmeldung)
-3. Im Export-Ordner: `.url`-Dateien für die Feed-Einträge vorhanden
-
-Erwartetes Ergebnis: Mindestens 1 `.url`-Datei mit gültigem Inhalt (`[InternetShortcut]\nURL=https://...`).
+Meldet es „Gespeichert, aber: …“, sagt der Rest des Satzes, was fehlt; dann Phase 2 wiederholen.
 
 ---
 
-## Phase 5: Bidirektionaler Sync (optional, wenn Bookmark-Modus aktiv)
+## Phase 4: Feed laden
 
-1. Bookmark manuell im Browser anlegen (im Bookmarks-Ordner der Extension)
-2. SYNC auslösen
-3. `.url`-Datei für das Bookmark erscheint im Export-Ordner
+1. Oben die Adresse eines öffentlichen Feeds eintragen, **Hinzufügen** klicken, die Frage des Browsers erlauben
+2. Der Feed erscheint mit seinem Namen und ohne Fehlermeldung
+3. Unter „Weitere Lesezeichen“ → `RSS` liegt ein Ordner mit den Einträgen
+4. Im Testordner liegen dieselben Einträge als `.url`-Dateien
+
+---
+
+## Phase 5: Abgleich in beide Richtungen
+
+1. Ein Lesezeichen des Feeds löschen → seine Datei verschwindet
+2. Eine `.url`-Datei des Feeds löschen → ihr Lesezeichen verschwindet
+3. Eine Verknüpfung in den Ordner des Feeds legen → sie wird zum Lesezeichen
+4. Den Testordner umbenennen und zurückbenennen → kein Lesezeichen verschwindet
 
 ---
 
@@ -108,4 +96,3 @@ Testordner löschen.
 
 - macOS- und Linux-Native-Host existiert noch nicht (nur Windows)
 - Keine Browser-Store-Verteilung — ausschließlich Sideloading
-- `favextract_core.py` benötigt Netzwerkzugriff für Favicon-Download (optional)

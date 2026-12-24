@@ -1,0 +1,236 @@
+{
+  "uiLanguage": {
+    "message": "de"
+  },
+  "extDescription": {
+    "message": "Speichert Einträge aus RSS- und Atom-Feeds als Lesezeichen und auf Wunsch als Dateien in einem Windows-Ordner."
+  },
+  "untitled": {
+    "message": "Ohne Titel"
+  },
+  "optionsTitle": {
+    "message": "RSS-BOOKSTORE: Einstellungen"
+  },
+  "subtitle": {
+    "message": "Feeds als Lesezeichen und auf Wunsch als Dateien in einem Ordner."
+  },
+  "addFeedHeader": {
+    "message": "Feed hinzufügen"
+  },
+  "feedUrlLabel": {
+    "message": "Adresse des Feeds"
+  },
+  "feedUrlHint": {
+    "message": "Der Browser fragt danach, ob die Erweiterung diese Webseite lesen darf."
+  },
+  "add": {
+    "message": "Hinzufügen"
+  },
+  "feedsHeader": {
+    "message": "Deine Feeds"
+  },
+  "noFeeds": {
+    "message": "Noch keine Feeds. Füge oben eine Adresse hinzu oder importiere eine Feed-Liste."
+  },
+  "importList": {
+    "message": "Feed-Liste importieren (OPML)"
+  },
+  "exportList": {
+    "message": "Feed-Liste exportieren (OPML)"
+  },
+  "exportFiles": {
+    "message": "Lesezeichen als Dateien speichern"
+  },
+  "accessHint": {
+    "message": "Feeds ohne Zugriff: $1. Sie werden erst geladen, wenn du ihn erlaubst."
+  },
+  "allowAll": {
+    "message": "Zugriff für alle erlauben"
+  },
+  "allow": {
+    "message": "Zugriff erlauben"
+  },
+  "unsubscribe": {
+    "message": "Entfernen"
+  },
+  "unsubscribeNamed": {
+    "message": "$1 entfernen"
+  },
+  "askUnsubscribe": {
+    "message": "„$1“ entfernen? Die Lesezeichen bleiben."
+  },
+  "askUnsubscribeDelete": {
+    "message": "„$1“ entfernen und den Lesezeichen-Ordner dieses Feeds löschen? Dateien auf deinem Computer bleiben."
+  },
+  "active": {
+    "message": "Aktiv"
+  },
+  "notify": {
+    "message": "Benachrichtigen"
+  },
+  "interval": {
+    "message": "Alle … Minuten laden"
+  },
+  "retention": {
+    "message": "Lesezeichen … Tage behalten"
+  },
+  "feedHint": {
+    "message": "0 Minuten = wie unten eingestellt. 0 Tage = immer behalten. Beim Abgleich mit einem Ordner verschwindet mit dem alten Lesezeichen auch seine Datei."
+  },
+  "settingsHeader": {
+    "message": "Einstellungen"
+  },
+  "updateOnStartup": {
+    "message": "Beim Start des Browsers alle Feeds laden"
+  },
+  "globalInterval": {
+    "message": "Alle Feeds laden alle … Minuten"
+  },
+  "globalIntervalHint": {
+    "message": "0 = nur beim Start und auf Knopfdruck."
+  },
+  "rootFolder": {
+    "message": "Name des Lesezeichen-Ordners"
+  },
+  "rootFolderHint": {
+    "message": "Er liegt unter „Weitere Lesezeichen“. Ein neuer Name benennt ihn um."
+  },
+  "deleteBookmarks": {
+    "message": "Beim Entfernen eines Feeds auch seine Lesezeichen löschen"
+  },
+  "mode": {
+    "message": "Einträge speichern"
+  },
+  "modeBookmarks": {
+    "message": "nur als Lesezeichen"
+  },
+  "modeFolder": {
+    "message": "nur als Dateien in einem Ordner"
+  },
+  "modeSync": {
+    "message": "als Lesezeichen und Dateien, miteinander abgeglichen"
+  },
+  "syncHint": {
+    "message": "Löschst du ein Lesezeichen, wird seine Datei gelöscht, und umgekehrt. Neue Verknüpfungen (.url) im Ordner eines Feeds werden zu Lesezeichen. Das gilt, solange der Browser läuft."
+  },
+  "folder": {
+    "message": "Ordner auf deinem Computer"
+  },
+  "folderHint": {
+    "message": "Leer lassen: „RSS-BOOKSTORE“ in deinem OneDrive. Bei einem anderen Ordner bleiben die bisherigen Dateien, wo sie sind."
+  },
+  "suggestFolder": {
+    "message": "OneDrive-Ordner eintragen"
+  },
+  "setupTitle": {
+    "message": "Hilfsprogramm einrichten (einmalig, nur Windows)"
+  },
+  "setupHint": {
+    "message": "Dateien schreibt ein kleines Python-Programm. Öffne PowerShell im Ordner der Erweiterung, führe diesen Befehl aus und starte den Browser neu:"
+  },
+  "save": {
+    "message": "Einstellungen speichern"
+  },
+  "saved": {
+    "message": "Gespeichert."
+  },
+  "savedBut": {
+    "message": "Gespeichert, aber: $1"
+  },
+  "folderSet": {
+    "message": "Ordner eingetragen. Mit „Einstellungen speichern“ übernehmen."
+  },
+  "loading": {
+    "message": "Wird geladen …"
+  },
+  "loaded": {
+    "message": "Feeds geladen."
+  },
+  "loadedBut": {
+    "message": "Feeds mit Problem: $1"
+  },
+  "added": {
+    "message": "Hinzugefügt: $1"
+  },
+  "addNamed": {
+    "message": "$1 hinzufügen"
+  },
+  "duplicate": {
+    "message": "Diesen Feed hast du schon."
+  },
+  "imported": {
+    "message": "Neue Feeds: $1"
+  },
+  "listExported": {
+    "message": "Feed-Liste gespeichert."
+  },
+  "filesExported": {
+    "message": "Gespeicherte Dateien: $1"
+  },
+  "popupFeeds": {
+    "message": "Deine Feeds"
+  },
+  "popupEmpty": {
+    "message": "Noch keine Feeds. Öffne eine Webseite und klicke auf „Feed suchen“, oder trage die Adresse in den Einstellungen ein."
+  },
+  "openBookmarks": {
+    "message": "Lesezeichen öffnen"
+  },
+  "update": {
+    "message": "Jetzt laden"
+  },
+  "discover": {
+    "message": "Feed suchen"
+  },
+  "settings": {
+    "message": "Einstellungen"
+  },
+  "found": {
+    "message": "Gefunden: $1"
+  },
+  "nothingFound": {
+    "message": "Auf dieser Seite wurde kein Feed gefunden."
+  },
+  "never": {
+    "message": "noch nie geladen"
+  },
+  "notifyTitle": {
+    "message": "$1, neue Einträge: $2"
+  },
+  "errAddress": {
+    "message": "Die Adresse muss mit http:// oder https:// beginnen."
+  },
+  "errNoAccess": {
+    "message": "Der Zugriff auf diese Webseite ist noch nicht erlaubt."
+  },
+  "errUnreachable": {
+    "message": "Nicht erreichbar, oder die Adresse führt zu keinem Feed. Leitet sie weiter, trage die neue Adresse ein."
+  },
+  "errUpdate": {
+    "message": "Laden fehlgeschlagen. Versuche es noch einmal."
+  },
+  "errBookmarks": {
+    "message": "Der Browser hat ein Lesezeichen abgelehnt. Der Rest folgt beim nächsten Laden."
+  },
+  "errHostMissing": {
+    "message": "Das Hilfsprogramm für Dateien fehlt. So geht es: Einstellungen, „Hilfsprogramm einrichten“."
+  },
+  "errHostForbidden": {
+    "message": "Das Hilfsprogramm kennt diese Erweiterung nicht. Führe den Befehl aus den Einstellungen noch einmal aus."
+  },
+  "errHostFailed": {
+    "message": "Das Hilfsprogramm antwortet nicht. Prüfe, ob Python installiert und der Ordner erreichbar ist."
+  },
+  "errPage": {
+    "message": "Diese Seite kann nicht durchsucht werden. Öffne eine normale Webseite."
+  },
+  "errOpml": {
+    "message": "In der Datei stehen keine Feeds."
+  },
+  "errNoFiles": {
+    "message": "Es gibt noch keine Lesezeichen zum Speichern."
+  },
+  "errExport": {
+    "message": "Speichern fehlgeschlagen. Wähle einen anderen Ordner."
+  }
+}

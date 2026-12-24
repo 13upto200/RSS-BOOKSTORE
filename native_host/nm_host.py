@@ -24,6 +24,7 @@ from native_host.favextract_core import (
 HOST_NAME = "com.file_bricks.rss_bookstore"
 MAX_MESSAGE_BYTES = 1_000_000
 DEFAULT_EXPORT_FOLDER_NAME = "RSS-BOOKSTORE"
+WATCH_EVENT_ENTRIES = 200
 
 
 class NativeHostError(Exception):
@@ -264,6 +265,73 @@ def _diff_url_states(
     }
 
 
+FolderId = tuple[int, int]
+
+
+def _folder_id(folder: Path) -> FolderId | None:
+    """Identity of a folder: a new one with the same name has another."""
+    try:
+        stat = folder.stat()
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino
+
+
+def _read_url_folder(
+    base_dir: Path, known: Mapping[str, FolderId | None]
+) -> tuple[dict[str, dict[str, object]], dict[str, FolderId | None]]:
+    """Read all shortcuts, and for each the folder it was seen in.
+
+    That folder has to be the same before and after reading. If a sync client swaps it in between, the files
+    come from the old one, and the new one would count as the place they are missing from.
+    """
+    before = {Path(folder): _folder_id(Path(folder)) for folder, _, _ in os.walk(base_dir)}
+    state = _snapshot_url_folder(base_dir)
+    folders = {Path(str(entry["path"])).parent for entry in state.values()}
+    same = {folder: home for folder in folders if (home := _folder_id(folder)) and home == before.get(folder)}
+    return state, {
+        key: same.get(Path(str(entry["path"])).parent) or known.get(key) for key, entry in state.items()
+    }
+
+
+def _keep_unavailable(
+    previous: Mapping[str, dict[str, object]],
+    current: dict[str, dict[str, object]],
+    seen_in: Mapping[str, FolderId | None],
+) -> dict[str, dict[str, object]]:
+    """A file counts as deleted only if the folder it was seen in is still there and the file is not.
+
+    Folder renamed, moved, unplugged or created anew, file half-written or held by a sync client: keep it.
+    Deleting a whole folder therefore keeps its bookmarks. They are easy to delete, but could not be brought back.
+    """
+
+    def deleted(key: str, path: Path) -> bool:
+        home = seen_in.get(key)
+        if home is None or _folder_id(path.parent) != home or path.exists():
+            return False
+        # Asked again after looking for the file: the folder may disappear in between
+        return _folder_id(path.parent) == home
+
+    kept = {
+        key: entry
+        for key, entry in previous.items()
+        if key not in current and not deleted(key, Path(str(entry["path"])))
+    }
+    return {**current, **kept}
+
+
+def _split_changes(
+    changes: Mapping[str, list[Mapping[str, object]]], size: int = WATCH_EVENT_ENTRIES
+) -> Iterable[dict[str, list[Mapping[str, object]]]]:
+    """Cut a large change into events below the browser's message limit."""
+    flat = [(kind, entry) for kind, entries in changes.items() for entry in entries]
+    for start in range(0, len(flat), size):
+        event: dict[str, list[Mapping[str, object]]] = {"added": [], "removed": [], "modified": []}
+        for kind, entry in flat[start : start + size]:
+            event[kind].append(entry)
+        yield event
+
+
 def _change_count(changes: Mapping[str, list[Mapping[str, object]]]) -> int:
     return sum(len(items) for items in changes.values())
 
@@ -461,12 +529,11 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
             maximum=1_000_000,
         )
 
-    previous_state = _snapshot_url_folder(base_dir)
+    previous_state, seen_in = _read_url_folder(base_dir, {})
     initial_response: dict[str, object] = {
         "ok": True,
         "watching": True,
         "baseDir": str(base_dir),
-        "state": previous_state,
     }
     request_id = message.get("requestId")
     if request_id is not None:
@@ -476,13 +543,22 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
     polls = 0
     while max_polls is None or polls < max_polls:
         time.sleep(interval_ms / 1000)
-        current_state = _snapshot_url_folder(base_dir)
-        response = _folder_change_response(base_dir, current_state, previous_state)
         polls += 1
-        if response["changed"]:
-            del response["changed"]
-            _write_message(stdout, response)
-            previous_state = current_state
+        found, found_in = _read_url_folder(base_dir, seen_in)
+        current_state = _keep_unavailable(previous_state, found, seen_in)
+        seen_in = {**seen_in, **found_in}
+        for changes in _split_changes(_diff_url_states(previous_state, current_state)):
+            _write_message(
+                stdout,
+                {
+                    "ok": True,
+                    "event": "folder_changed",
+                    "baseDir": str(base_dir),
+                    "changes": changes,
+                    "count": _change_count(changes),
+                },
+            )
+        previous_state = current_state
 
 
 def _handle_ping(_: Mapping[str, object]) -> dict[str, object]:

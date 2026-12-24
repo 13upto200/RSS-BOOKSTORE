@@ -5,8 +5,7 @@ Sibling project: https://github.com/file-bricks/RSS-BOOK
 Owner: file-bricks
 Status: alpha, GitHub/sideloading distribution
 License: MIT
-Last-checked: 2026-09-22
-Testing: 128/128 tests passed (91 Node.js tests + 37 Pytest tests)
+Last-checked: 2026-12-24
 
 RSS-BOOKSTORE is a local-first Manifest V3 Chromium extension for power users
 who want RSS and Atom feed entries saved as browser bookmarks and mirrored into
@@ -44,7 +43,7 @@ a Windows folder as `.url` shortcut files.
 - `ui/` - Dark-first popup and options UI.
 - `native_host/` - Python Native Messaging host and PowerShell installer.
 - `scripts/package_github_release.ps1` - GitHub release ZIP builder.
-- `tests/` - JavaScript extension tests (91 tests) and Python unit/metadata tests (37 tests).
+- `tests/` - JavaScript extension tests and Python unit/metadata tests.
 
 ## Search Phrases
 

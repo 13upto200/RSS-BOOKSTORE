@@ -136,8 +136,8 @@ test("folder change events mirror added, modified, and removed shortcuts into bo
   assert.deepEqual(calls.update, [
     {
       id: "b1",
+      // Only the address: a file name cannot hold every character of the title
       patch: {
-        title: "Old Story Updated",
         url: "https://example.test/old-updated"
       }
     }
@@ -174,8 +174,8 @@ test("folder change events replace stale native mappings when bookmark update fa
   assert.deepEqual(calls.update, [
     {
       id: "b1",
+      // Only the address: a file name cannot hold every character of the title
       patch: {
-        title: "Old Story Updated",
         url: "https://example.test/old-updated"
       }
     }

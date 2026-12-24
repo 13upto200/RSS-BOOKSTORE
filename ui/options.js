@@ -1,151 +1,136 @@
-import { getState, upsertFeed, removeFeed, updateSettings, getAllFeeds } from "../lib/storage.js";
+import { getState, getAllFeeds, newFeed, patchExistingFeed, removeFeed, updateSettings, upsertFeed } from "../lib/storage.js";
 import { generateOPML, parseOPML } from "../lib/opml.js";
 import { exportAllFeedsToFolder } from "../lib/export.js";
-import { applyI18n } from "../lib/i18n.js";
-import { getFeedHostPattern, hasFeedHostPermission, requestFeedHostPermission } from "../lib/permissions.js";
+import { applyI18n, t } from "../lib/i18n.js";
+import { hasFeedHostPermission, requestFeedHostPermissions } from "../lib/permissions.js";
+import { usesNativeFolder } from "../lib/sync.js";
+import { normalizeHttpUrl } from "../lib/url_safety.js";
+
+const $ = (id) => document.getElementById(id);
+const count = (value) => Math.max(0, Math.floor(Number(value)) || 0);
+
+/** el("button", { className: "x" }, child, "text") */
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
 
 // --- Settings ---
 
-async function loadSettings() {
-  const { settings } = await getState();
-  document.getElementById("updateOnStartup").checked = settings.updateOnStartup;
-  document.getElementById("globalInterval").value = settings.globalIntervalMinutes || 0;
-  document.getElementById("rootFolderName").value = settings.rootFolderName || "RSS";
-  document.getElementById("deleteBookmarks").checked = settings.deleteBookmarksOnUnsubscribe || false;
-  document.getElementById("syncMode").value = settings.mode || "BOOKMARKS";
-  document.getElementById("exportRoot").value = settings.exportRoot || "";
+function showFolderSettings() {
+  $("folderSettings").hidden = !usesNativeFolder($("syncMode").value);
+  $("syncHint").hidden = $("syncMode").value !== "SYNC";
 }
 
-document.getElementById("saveSettings").addEventListener("click", async () => {
+async function loadSettings() {
+  const { settings } = await getState();
+  $("updateOnStartup").checked = settings.updateOnStartup;
+  $("globalInterval").value = settings.globalIntervalMinutes || 0;
+  $("rootFolderName").value = settings.rootFolderName || "RSS";
+  $("deleteBookmarks").checked = settings.deleteBookmarksOnUnsubscribe;
+  $("syncMode").value = settings.mode;
+  $("exportRoot").value = settings.exportRoot;
+  $("setupCommand").textContent =
+    `powershell -NoProfile -ExecutionPolicy Bypass -File .\\native_host\\install_nm_host.ps1 -ExtensionId ${chrome.runtime.id}`;
+  showFolderSettings();
+}
+
+$("syncMode").addEventListener("change", showFolderSettings);
+
+$("saveSettings").addEventListener("click", async () => {
+  const { settings: before } = await getState();
+  const rootFolderName = $("rootFolderName").value.trim() || "RSS";
+  if (before.rootFolderId && rootFolderName !== before.rootFolderName) {
+    await chrome.bookmarks.update(before.rootFolderId, { title: rootFolderName }).catch(() => {}); // folder deleted: a new one follows
+  }
   await updateSettings({
-    updateOnStartup: document.getElementById("updateOnStartup").checked,
-    globalIntervalMinutes: Number(document.getElementById("globalInterval").value) || 0,
-    rootFolderName: document.getElementById("rootFolderName").value.trim() || "RSS",
-    deleteBookmarksOnUnsubscribe: document.getElementById("deleteBookmarks").checked,
-    mode: document.getElementById("syncMode").value || "BOOKMARKS",
-    exportRoot: document.getElementById("exportRoot").value.trim()
+    updateOnStartup: $("updateOnStartup").checked,
+    globalIntervalMinutes: count($("globalInterval").value),
+    rootFolderName,
+    deleteBookmarksOnUnsubscribe: $("deleteBookmarks").checked,
+    mode: $("syncMode").value,
+    exportRoot: $("exportRoot").value.trim()
   });
-  chrome.runtime.sendMessage({ action: "restartNativeWatch" });
-  showStatus("settingsStatus", "Gespeichert!");
+  // Reaches the helper as well: a missing one should not only show up at the next feed
+  const answer = await ask({ action: "restartNativeWatch" });
+  if (answer.ok) showStatus("settingsStatus", t("saved"));
+  else helperProblem(t("savedBut", [answer.error]));
 });
 
-document.getElementById("useDefaultExportRoot").addEventListener("click", async () => {
-  try {
-    const response = await chrome.runtime.sendMessage({ action: "resolveDefaultExportRoot" });
-    if (!response?.ok) {
-      throw new Error(response?.error || "Standardpfad konnte nicht ermittelt werden.");
-    }
-    document.getElementById("exportRoot").value = response.exportRoot || "";
-    showStatus("settingsStatus", "OneDrive-Standardpfad gesetzt.");
-  } catch (err) {
-    showStatus("settingsStatus", `Fehler: ${err.message}`, true);
-  }
+$("useDefaultExportRoot").addEventListener("click", async () => {
+  const answer = await ask({ action: "resolveDefaultExportRoot" });
+  if (!answer.ok) return helperProblem(answer.error);
+  $("exportRoot").value = answer.exportRoot;
+  showStatus("settingsStatus", t("folderSet"));
 });
+
+function helperProblem(text) {
+  $("setup").open = true;
+  showStatus("settingsStatus", text, true);
+}
+
+async function ask(message) {
+  try {
+    return (await chrome.runtime.sendMessage(message)) ?? { ok: false, error: t("errUpdate") };
+  } catch (err) {
+    console.warn("[RSS-BOOKSTORE]", err.message);
+    return { ok: false, error: t("errUpdate") };
+  }
+}
 
 // --- Add Feed ---
 
-document.getElementById("addBtn").addEventListener("click", async () => {
-  const urlInput = document.getElementById("feedUrl");
-  const url = urlInput.value.trim();
-  if (!url) return;
+$("addForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const url = normalizeHttpUrl($("feedUrl").value);
+  if (!url) return showStatus("feedStatus", t("errAddress"), true);
 
-  const feedHostPattern = getFeedHostPattern(url);
-  if (!feedHostPattern) {
-    showStatus("settingsStatus", "Feed-URL muss mit http:// oder https:// beginnen.", true);
-    return;
+  const allowed = requestFeedHostPermissions([url]); // before any await: the browser wants the click
+  if ((await getAllFeeds()).some((feed) => normalizeHttpUrl(feed.url) === url)) {
+    return showStatus("feedStatus", t("duplicate"), true);
   }
-
-  const granted = await requestFeedHostPermission(url);
-  if (!granted) {
-    showStatus("settingsStatus", `Hostzugriff nicht erteilt: ${feedHostPattern}`, true);
-    return;
-  }
-
   const id = crypto.randomUUID();
-  await upsertFeed(id, {
-    url,
-    enabled: true,
-    notify: true,
-    intervalMinutes: 0,
-    retentionDays: 30,
-    bookmarkFolderId: "",
-    lastFetch: 0,
-    lastEtag: "",
-    lastModified: "",
-    lastError: "",
-    seen: {}
-  });
-
-  urlInput.value = "";
-  try {
-    await chrome.runtime.sendMessage({ action: "updateFeed", feedId: id });
-  } catch (err) {
-    console.warn("[RSS-BOOKSTORE] Could not trigger initial feed update:", err.message);
+  await upsertFeed(id, newFeed(url));
+  $("feedUrl").value = "";
+  if (await allowed) {
+    showStatus("feedStatus", t("loading"));
+    await ask({ action: "updateFeed", feedId: id });
   }
+  const problem = (await getState()).feeds[id]?.lastError;
+  showStatus("feedStatus", problem || t("added", [url]), Boolean(problem));
   await renderFeeds();
 });
 
-// --- OPML Import ---
+// --- OPML ---
 
-document.getElementById("importOPMLBtn").addEventListener("click", () => {
-  document.getElementById("opmlFileInput").click();
-});
+$("importOPMLBtn").addEventListener("click", () => $("opmlFileInput").click());
 
-document.getElementById("opmlFileInput").addEventListener("change", async (e) => {
-  const file = e.target.files?.[0];
+$("opmlFileInput").addEventListener("change", async (event) => {
+  const [file] = event.target.files;
   if (!file) return;
+  const found = parseOPML(await file.text().catch(() => ""));
+  event.target.value = "";
+  if (!found.length) return showStatus("feedStatus", t("errOpml"), true);
 
-  try {
-    const text = await file.text();
-    const parsed = parseOPML(text);
-    if (parsed.length === 0) {
-      showStatus("feedStatus", "Keine Feeds in OPML gefunden.", true);
-      return;
-    }
-
-    let imported = 0;
-    const { feeds } = await getState();
-    const existingUrls = new Set(Object.values(feeds).map(f => f.url));
-
-    for (const item of parsed) {
-      if (existingUrls.has(item.url)) continue;
-      const id = crypto.randomUUID();
-      await upsertFeed(id, {
-        url: item.url,
-        title: item.title,
-        enabled: true,
-        notify: true,
-        intervalMinutes: 0,
-        retentionDays: 30,
-        bookmarkFolderId: "",
-        lastFetch: 0,
-        lastEtag: "",
-        lastModified: "",
-        lastError: "",
-        seen: {}
-      });
-      imported++;
-    }
-
-    showStatus("feedStatus", `${imported} Feeds importiert.`);
-    await renderFeeds();
-  } catch (err) {
-    showStatus("feedStatus", `Fehler: ${err.message}`, true);
+  const known = new Set((await getAllFeeds()).map((feed) => normalizeHttpUrl(feed.url)));
+  let imported = 0;
+  for (const { url: raw, title } of found) {
+    const url = normalizeHttpUrl(raw);
+    if (!url || known.has(url)) continue;
+    known.add(url);
+    await upsertFeed(crypto.randomUUID(), newFeed(url, title));
+    imported++;
   }
-
-  e.target.value = "";
+  showStatus("feedStatus", t("imported", [String(imported)]));
+  await renderFeeds();
 });
 
-// --- OPML Export ---
-
-document.getElementById("exportOPMLBtn").addEventListener("click", async () => {
+$("exportOPMLBtn").addEventListener("click", async () => {
   const feeds = await getAllFeeds();
-  if (feeds.length === 0) return;
+  if (!feeds.length) return showStatus("feedStatus", t("noFeeds"), true);
 
-  const opml = generateOPML(feeds);
-  const blob = new Blob([opml], { type: "text/xml;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-
+  const url = URL.createObjectURL(new Blob([generateOPML(feeds)], { type: "text/xml;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = "rss-bookstore-feeds.opml";
@@ -153,130 +138,103 @@ document.getElementById("exportOPMLBtn").addEventListener("click", async () => {
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-  showStatus("feedStatus", "OPML exportiert.");
+  showStatus("feedStatus", t("listExported"));
 });
 
-// --- Folder Export (Einweg, File System Access API) ---
+// --- Bookmarks as files (File System Access API) ---
 
-document.getElementById("exportAllFoldersBtn").addEventListener("click", async () => {
+$("exportAllFoldersBtn").addEventListener("click", async () => {
+  const feeds = (await getAllFeeds()).filter((feed) => feed.bookmarkFolderId);
+  if (!feeds.length) return showStatus("feedStatus", t("errNoFiles"), true);
   try {
-    const feeds = await getAllFeeds();
-    const exported = await exportAllFeedsToFolder(feeds);
-    showStatus("feedStatus", `${exported} Lesezeichen exportiert.`);
+    showStatus("feedStatus", t("filesExported", [String(await exportAllFeedsToFolder(feeds))]));
   } catch (err) {
-    showStatus("feedStatus", `Fehler: ${err.message}`, true);
+    if (err.name === "AbortError") return; // folder dialog closed
+    console.warn("[RSS-BOOKSTORE]", err.message);
+    showStatus("feedStatus", t("errExport"), true);
   }
 });
 
 // --- Feed List ---
 
+function field(feed, name, label, type) {
+  const input = el("input", { type });
+  if (type === "checkbox") input.checked = Boolean(feed[name]);
+  else Object.assign(input, { value: count(feed[name]), min: "0" });
+  input.addEventListener("change", () =>
+    patchExistingFeed(feed.id, { [name]: type === "checkbox" ? input.checked : count(input.value) }));
+  return type === "checkbox" ? el("label", {}, input, label) : el("label", {}, label, input);
+}
+
+async function unsubscribe(feed) {
+  const { settings } = await getState();
+  const withBookmarks = settings.deleteBookmarksOnUnsubscribe && feed.bookmarkFolderId;
+  if (!confirm(t(withBookmarks ? "askUnsubscribeDelete" : "askUnsubscribe", [feed.title || feed.url]))) return;
+  // First the feed, then its folder: a running update cannot add a folder nobody knows about.
+  const removed = await removeFeed(feed.id);
+  const folderId = removed?.bookmarkFolderId;
+  if (settings.deleteBookmarksOnUnsubscribe && folderId && folderId !== settings.rootFolderId) {
+    await chrome.bookmarks.removeTree(folderId).catch(() => {}); // already gone
+  }
+  await renderFeeds();
+}
+
+function feedCard(feed, allowed) {
+  const name = feed.title || feed.url;
+  const remove = el("button", { className: "danger", textContent: t("unsubscribe") });
+  remove.setAttribute("aria-label", t("unsubscribeNamed", [name]));
+  remove.addEventListener("click", () => unsubscribe(feed));
+
+  const card = el("div", { className: `feed-card${feed.enabled ? "" : " disabled"}${allowed && feed.lastError ? " has-error" : ""}` },
+    el("div", { className: "feed-header" }, el("span", { className: "feed-title", textContent: name }), remove),
+    el("div", { className: "feed-url", textContent: feed.url }));
+  if (!allowed) card.append(accessBox(t("errNoAccess"), t("allow"), [feed]));
+  else if (feed.lastError) card.append(el("div", { className: "feed-error", textContent: feed.lastError }));
+  card.append(el("div", { className: "feed-controls" },
+    field(feed, "enabled", t("active"), "checkbox"),
+    field(feed, "notify", t("notify"), "checkbox"),
+    field(feed, "intervalMinutes", t("interval"), "number"),
+    field(feed, "retentionDays", t("retention"), "number")));
+  return card;
+}
+
+function accessBox(text, label, feeds) {
+  const button = el("button", { type: "button", textContent: label });
+  // The background loads the feeds as soon as access is granted
+  button.addEventListener("click", async () => {
+    if (await requestFeedHostPermissions(feeds.map((feed) => feed.url))) await renderFeeds();
+  });
+  return el("div", { className: "feed-permission" }, button, el("span", { textContent: text }));
+}
+
+let latest = 0;
 async function renderFeeds() {
-  const { feeds } = await getState();
-  const list = document.getElementById("feedList");
-  const feedArray = Object.values(feeds);
+  const run = ++latest;
+  const feeds = await getAllFeeds();
+  const allowed = await Promise.all(feeds.map((feed) => hasFeedHostPermission(feed.url)));
+  if (run !== latest) return; // a newer call is already drawing
 
-  if (feedArray.length === 0) {
-    list.innerHTML = '<div class="empty">Noch keine Feeds abonniert.</div>';
-    return;
-  }
-
-  list.innerHTML = "";
-  for (const feed of feedArray) {
-    const hasHostAccess = await hasFeedHostPermission(feed.url);
-    const hostPattern = getFeedHostPattern(feed.url);
-    const card = document.createElement("div");
-    card.className = `feed-card${feed.enabled ? "" : " disabled"}${feed.lastError ? " has-error" : ""}`;
-
-    const errorHtml = feed.lastError
-      ? `<div class="feed-error">${escapeHtml(feed.lastError)}</div>`
-      : "";
-
-    card.innerHTML = `
-      <div class="feed-header">
-        <span class="feed-title">${escapeHtml(feed.title || feed.url)}</span>
-        <button class="danger" data-action="remove" data-id="${feed.id}">Deabonnieren</button>
-      </div>
-      <div class="feed-url">${escapeHtml(feed.url)}</div>
-      ${errorHtml}
-      ${hostPattern && !hasHostAccess ? `
-        <div class="feed-permission">
-          <button type="button" data-action="grant-permission" data-id="${feed.id}">
-            Hostzugriff erlauben
-          </button>
-          <span>${escapeHtml(hostPattern)}</span>
-        </div>
-      ` : ""}
-      <div class="feed-controls">
-        <label>
-          <input type="checkbox" data-field="enabled" data-id="${feed.id}" ${feed.enabled ? "checked" : ""}>
-          Aktiv
-        </label>
-        <label>
-          <input type="checkbox" data-field="notify" data-id="${feed.id}" ${feed.notify ? "checked" : ""}>
-          Benachrichtigung
-        </label>
-        <label>
-          Intervall (Min):
-          <input type="number" data-field="intervalMinutes" data-id="${feed.id}" value="${feed.intervalMinutes || 0}" min="0">
-        </label>
-        <label>
-          Behalten (Tage):
-          <input type="number" data-field="retentionDays" data-id="${feed.id}" value="${feed.retentionDays || 0}" min="0">
-        </label>
-      </div>
-    `;
-
-    card.addEventListener("change", async (e) => {
-      const field = e.target?.dataset?.field;
-      const id = e.target?.dataset?.id;
-      if (!field || !id) return;
-      const value = e.target.type === "checkbox" ? e.target.checked : Number(e.target.value);
-      await upsertFeed(id, { [field]: value });
-    });
-
-    card.querySelector("[data-action='remove']").addEventListener("click", async () => {
-      const { settings } = await getState();
-      if (settings.deleteBookmarksOnUnsubscribe && feed.bookmarkFolderId) {
-        try {
-          await chrome.bookmarks.removeTree(feed.bookmarkFolderId);
-        } catch { /* folder already gone */ }
-      }
-      await removeFeed(feed.id);
-      await renderFeeds();
-    });
-
-    const grantButton = card.querySelector("[data-action='grant-permission']");
-    if (grantButton) {
-      grantButton.addEventListener("click", async () => {
-        const granted = await requestFeedHostPermission(feed.url);
-        if (!granted) {
-          showStatus("settingsStatus", `Hostzugriff nicht erteilt: ${hostPattern}`, true);
-          return;
-        }
-        showStatus("settingsStatus", `Hostzugriff erteilt: ${hostPattern}`);
-        await renderFeeds();
-      });
-    }
-
-    list.appendChild(card);
-  }
+  const waiting = feeds.filter((_, i) => !allowed[i]);
+  const parts = feeds.map((feed, i) => feedCard(feed, allowed[i]));
+  if (waiting.length > 1) parts.unshift(accessBox(t("accessHint", [String(waiting.length)]), t("allowAll"), waiting));
+  if (feeds.length) parts.push(el("p", { className: "hint", textContent: t("feedHint") }));
+  else parts.push(el("div", { className: "empty", textContent: t("noFeeds") }));
+  $("feedList").replaceChildren(...parts);
 }
 
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
-}
+// New results from the background, but never while the user is typing in a card
+chrome.storage.onChanged?.addListener((changes) => {
+  if (changes.feeds && !$("feedList").contains(document.activeElement)) renderFeeds();
+});
 
-function showStatus(elementId, text, isError = false) {
-  const el = document.getElementById(elementId);
-  el.textContent = text;
-  el.className = `status${isError ? " error" : ""}`;
-  setTimeout(() => {
-    el.textContent = "";
-    el.className = "status";
-  }, 3000);
+const timers = {};
+function showStatus(id, text, isError = false) {
+  const node = $(id);
+  clearTimeout(timers[id]);
+  node.textContent = text;
+  node.className = `status${isError ? " error" : ""}`;
+  // Errors stay until the next action
+  if (!isError) timers[id] = setTimeout(() => { node.textContent = ""; }, 6000);
 }
 
 // --- Init ---

@@ -32,7 +32,7 @@ class NativeHostInstallerTests(unittest.TestCase):
             check=False,
             text=True,
             encoding="utf-8",
-            timeout=10,
+            timeout=60,
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)

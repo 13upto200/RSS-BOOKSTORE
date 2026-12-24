@@ -1,10 +1,5 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 afterEach(() => {
   delete globalThis.chrome;
@@ -35,8 +30,12 @@ class FakeElement {
     }
   }
 
-  appendChild(child) {
-    this.children.push(child);
+  append(...children) {
+    this.children.push(...children);
+  }
+
+  replaceChildren(...children) {
+    this.children = children;
   }
 
   querySelector() {
@@ -71,7 +70,10 @@ function installOptionsPage() {
     "exportRoot",
     "useDefaultExportRoot",
     "saveSettings",
-    "addBtn",
+    "addForm",
+    "folderSettings",
+    "syncHint",
+    "setupCommand",
     "feedUrl",
     "importOPMLBtn",
     "exportOPMLBtn",
@@ -144,14 +146,8 @@ function installOptionsPage() {
   return { elements, sentMessages };
 }
 
-test("options page exposes default OneDrive export root button", () => {
-  const html = fs.readFileSync(path.join(rootDir, "ui", "options.html"), "utf8");
-
-  assert.match(html, /id="useDefaultExportRoot"/);
-  assert.match(html, /OneDrive-Standard/);
-});
-
-test("options default export button resolves and fills the export root", async () => {
+test("options default export button resolves and fills the export root", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { elements, sentMessages } = installOptionsPage();
 
   await import(`../ui/options.js?default-export-root=${Date.now()}`);
@@ -159,5 +155,5 @@ test("options default export button resolves and fills the export root", async (
 
   assert.deepEqual(sentMessages, [{ action: "resolveDefaultExportRoot" }]);
   assert.equal(elements.get("exportRoot").value, "C:/Users/User/OneDrive/RSS-BOOKSTORE");
-  assert.equal(elements.get("settingsStatus").textContent, "OneDrive-Standardpfad gesetzt.");
+  assert.equal(elements.get("settingsStatus").textContent, "folderSet");
 });
