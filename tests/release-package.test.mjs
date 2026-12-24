@@ -32,6 +32,9 @@ test("GitHub release package plan is self-contained", () => {
   for (const expected of [
     "manifest.json",
     "README.md",
+    "LICENSE",
+    "NOTICE",
+    "_locales",
     "RELEASES.md",
     "package.json",
     "sw.js",

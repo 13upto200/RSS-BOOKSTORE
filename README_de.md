@@ -42,7 +42,8 @@ graph TD
 - **RSS 2.0 & Atom Support**: Automatische Feed-Updates mit ETag/Conditional GET Caching.
 - **Lesezeichen-Export**: Speichert Feed-Beiträge direkt in Chromium-Lesezeichenordnern.
 - **Windows-Ordner-Sync**: Spiegelt Feed-Einträge als native `.url`-Dateien im Windows-Explorer.
-- **Bidirektionale Synchronisation**: Änderungen in Lesezeichen oder im Zielordner werden wechselseitig abgeglichen.
+- **Abgleich in beide Richtungen**, solange der Browser läuft (was genau, steht unter [Synchronisationsmodi](#synchronisationsmodi)).
+- **Deutsch und Englisch** nach Browsersprache.
 - **OneDrive-Integration**: Erkennt automatisch den Windows OneDrive-Standardpfad (`OneDrive\RSS-BOOKSTORE`).
 - **Minimales Rechtekonzept**: Fordert Host-Berechtigungen nur zielgerichtet pro Feed-Domain an (`optional_permissions`).
 - **PowerShell Native Host Installer**: Einfache Registrierung für Chrome, Edge und Brave.
@@ -96,13 +97,22 @@ Der Installer legt die Konfiguration `native_host\nm_manifest.generated.json` an
 
 ## Synchronisationsmodi
 
-In den Optionen der Erweiterung kann der gewünschte Betriebsmodus pro Feed oder global gewählt werden:
+Unter „Einträge speichern“ in den Einstellungen wählst du für alle Feeds:
 
 | Modus | Lesezeichen | Ordner-Export | Beschreibung |
 |---|:---:|:---:|---|
-| `BOOKMARKS` | Ja | Nein | Reiner Lesezeichen-Modus (Feeds → Browser-Lesezeichen) |
-| `FOLDER` | Nein | Ja | Reiner Ordner-Export (Feeds → `.url`-Dateien im Windows-Ordner) |
-| `SYNC` | Ja | Ja | Vollständig bidirektionale Synchronisation zwischen Lesezeichen und Ordner |
+| nur als Lesezeichen | Ja | Nein | Feeds → Browser-Lesezeichen |
+| nur als Dateien in einem Ordner | Nein | Ja | Feeds → `.url`-Dateien im Windows-Ordner |
+| als Lesezeichen und Dateien, miteinander abgeglichen | Ja | Ja | beides, siehe unten |
+
+Das macht der Abgleich, solange der Browser läuft:
+
+- Löschst du ein Lesezeichen, verschwindet seine Datei, und umgekehrt. Das gilt auch für Lesezeichen, die wegen der eingestellten Tage ablaufen.
+- Eine neue `.url`-Datei im Ordner eines Feeds wird zum Lesezeichen, eine geänderte Adresse wird übernommen.
+- Selbst angelegte oder umbenannte Lesezeichen landen nicht im Ordner. Was sich im Ordner ändert, während der Browser geschlossen ist, wird nicht nachgeholt.
+- Verschwindet der ganze Ordner (Laufwerk getrennt, Ordner verschoben), wird nichts gelöscht.
+
+Jeder Feed braucht Zugriff auf seine Webseite; der Browser fragt beim Hinzufügen danach. Nach dem Import einer Feed-Liste erlaubst du ihn mit einem Klick für alle. Je Laden kommen höchstens 20 neue Einträge pro Feed, der Rest beim nächsten Mal.
 
 ---
 

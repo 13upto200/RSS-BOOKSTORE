@@ -5,6 +5,24 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 
 ## [Unreleased]
 
+### Behoben / Fixed (2026-12-24)
+
+- **Feeds wurden im echten Browser nie geladen.** Der Leser brauchte `DOMParser`, den es im Hintergrunddienst nicht gibt; die Tests hatten ihn nachgebaut. Jetzt gilt der Leser aus RSS-BOOK, und ein Test verlangt, dass es ohne `DOMParser` geht.
+- **Kein Massenlöschen mehr:** War der Ordner kurz weg (Laufwerk getrennt) oder eine Datei gerade nicht lesbar, löschte der Abgleich die Lesezeichen.
+- **Abgleich:** Eigene Dateien kamen als „neu“ zurück und konnten Lesezeichen verdoppeln oder umbenennen („Was nun?“ → „Was nun_“). Große Ordner sprengten die Nachrichtengrenze des Browsers. Ein beendetes Hilfsprogramm galt weiter als laufend.
+- **Mehr als 20 neue Einträge:** Der Rest ging verloren, weil der Feed danach als unverändert galt.
+- **Gefundene und importierte Feeds** wurden ohne Zugriff angelegt und blieben leer. Jetzt fragt der Browser danach, nach einem Import einmal für alle.
+- Eigener Abstand eines Feeds wirkte nur zusammen mit dem globalen. Der Name des Lesezeichen-Ordners wirkte gar nicht. Entfernte Feeds kamen durch ein laufendes Laden zurück. Zwei Fenster überschrieben sich beim Speichern. Gleichnamige Einträge überschrieben sich beim Speichern als Dateien.
+- Adressen mit Sonderzeichen ohne Kennung kamen bei jedem Laden erneut.
+- Das Release-ZIP enthält jetzt Lizenz, NOTICE, deutsche Anleitung und Übersetzungen.
+
+### Geändert / Changed (2026-12-24)
+
+- Oberfläche auf Deutsch und Englisch nach Browsersprache, mit verständlichen Texten und Hinweisen, was bei Fehlern zu tun ist. Grundlage war eine Übersetzung vom Juli, die nie eingecheckt wurde.
+- Der Einrichtungsbefehl für das Hilfsprogramm steht mit passender Erweiterungs-ID in den Einstellungen; fehlt es, meldet das Speichern es sofort.
+- Rückfrage vor dem Entfernen eines Feeds. Schriftfarben mit Kontrast ab 4,5:1, Knöpfe ab 24 px.
+- `E2E_SMOKE.md` beschreibt jetzt die Knöpfe und Meldungen, die es wirklich gibt.
+
 ### Technische Hygiene, CI-Härtung, Level 1 SBOM & Vertragstests / Maintenance [2026-09-22]
 
 - **Kanonische NOTICE:** Wurzel-`NOTICE`-Datei angelegt mit Urheber-Attribution (Lukas Geiger c/o file-bricks / open-bricks), Architektur-Invarianten, § 521 BGB Haftungsausschluss und Laufzeit-Isolation.

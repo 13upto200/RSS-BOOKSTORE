@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   getFeedHostPattern,
   hasFeedHostPermission,
-  requestFeedHostPermission
+  requestFeedHostPermissions
 } from "../lib/permissions.js";
 
 test("feed host patterns are limited to http and https origins", () => {
@@ -32,7 +32,8 @@ test("permission helpers call chrome.permissions with the feed origin", async ()
 
   try {
     assert.equal(await hasFeedHostPermission("https://example.com/feed.xml"), true);
-    assert.equal(await requestFeedHostPermission("https://example.com/feed.xml"), true);
+    assert.equal(await requestFeedHostPermissions(["https://example.com/a.xml", "https://example.com/b.xml", "file:///x"]), true);
+    assert.equal(await requestFeedHostPermissions(["file:///x"]), false);
     assert.deepEqual(calls, [
       ["contains", { origins: ["https://example.com/*"] }],
       ["request", { origins: ["https://example.com/*"] }]

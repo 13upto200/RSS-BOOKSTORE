@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 const originalChrome = globalThis.chrome;
 const originalFetch = globalThis.fetch;
-const originalDOMParser = globalThis.DOMParser;
 
 afterEach(() => {
   if (originalChrome === undefined) {
@@ -18,11 +17,6 @@ afterEach(() => {
     globalThis.fetch = originalFetch;
   }
 
-  if (originalDOMParser === undefined) {
-    delete globalThis.DOMParser;
-  } else {
-    globalThis.DOMParser = originalDOMParser;
-  }
 });
 
 function createEventTarget() {
@@ -35,62 +29,6 @@ function createEventTarget() {
       for (const listener of listeners) {
         listener(message);
       }
-    }
-  };
-}
-
-function extractTag(xml, tag) {
-  return xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, "i"))?.[1]?.trim() || "";
-}
-
-function createItemNode(xml) {
-  return {
-    querySelector(selector) {
-      switch (selector) {
-        case "title":
-          return { textContent: extractTag(xml, "title") };
-        case "link":
-          return { textContent: extractTag(xml, "link") };
-        case "guid":
-          return { textContent: extractTag(xml, "guid") };
-        case "pubDate":
-          return { textContent: extractTag(xml, "pubDate") };
-        default:
-          return null;
-      }
-    }
-  };
-}
-
-function createRssDocument(xmlText) {
-  const channelXml = xmlText.match(/<channel\b[^>]*>([\s\S]*?)<\/channel>/i)?.[1] || "";
-  const channelTitle = extractTag(channelXml, "title");
-  const items = [...xmlText.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].map((match) => createItemNode(match[1]));
-
-  const channelNode = {
-    querySelector(selector) {
-      if (selector === ":scope > title") {
-        return { textContent: channelTitle };
-      }
-      return null;
-    }
-  };
-
-  return {
-    querySelector(selector) {
-      if (selector === "parsererror" || selector === "feed") {
-        return null;
-      }
-      if (selector === "rss channel" || selector === "channel") {
-        return channelNode;
-      }
-      return null;
-    },
-    querySelectorAll(selector) {
-      if (selector === "item") {
-        return items;
-      }
-      return [];
     }
   };
 }
@@ -150,12 +88,6 @@ test("updateFeed keeps bookmark sync alive when native root resolution fails", a
     },
     text: async () => rssXml
   });
-
-  globalThis.DOMParser = class {
-    parseFromString(text) {
-      return createRssDocument(text);
-    }
-  };
 
   globalThis.chrome = {
     alarms: {
@@ -250,7 +182,7 @@ test("updateFeed keeps bookmark sync alive when native root resolution fails", a
   ]);
   assert.equal(store.feeds.feedA.lastFetch > 0, true);
   assert.equal(store.feeds.feedA.seen["story-1"] > 0, true);
-  assert.match(store.feeds.feedA.lastError, /Native export root unavailable|Export-Zielordner/);
+  assert.match(store.feeds.feedA.lastError, /errHostFailed/);
 
   module.stopNativeFolderWatch();
 });

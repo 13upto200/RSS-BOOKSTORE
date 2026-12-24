@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 
 const originalChrome = globalThis.chrome;
 const originalFetch = globalThis.fetch;
-const originalDOMParser = globalThis.DOMParser;
 
 afterEach(() => {
   if (originalChrome === undefined) {
@@ -16,11 +15,6 @@ afterEach(() => {
   } else {
     globalThis.fetch = originalFetch;
   }
-  if (originalDOMParser === undefined) {
-    delete globalThis.DOMParser;
-  } else {
-    globalThis.DOMParser = originalDOMParser;
-  }
 });
 
 function createEventTarget() {
@@ -28,41 +22,6 @@ function createEventTarget() {
   return {
     addListener(listener) { listeners.add(listener); },
     emit(message) { for (const listener of listeners) listener(message); }
-  };
-}
-
-function createRssDoc(title, items) {
-  return {
-    querySelector(selector) {
-      if (selector === "parsererror" || selector === "feed") return null;
-      if (selector === "rss channel" || selector === "channel") {
-        return {
-          querySelector(s) {
-            if (s === ":scope > title") return { textContent: title };
-            return null;
-          }
-        };
-      }
-      return null;
-    },
-    querySelectorAll(selector) {
-      if (selector === "item") return items;
-      return [];
-    }
-  };
-}
-
-function makeItemNode(title, link, guid) {
-  return {
-    querySelector(selector) {
-      switch (selector) {
-        case "title": return { textContent: title };
-        case "link": return { textContent: link };
-        case "guid": return { textContent: guid };
-        case "pubDate": return { textContent: "" };
-        default: return null;
-      }
-    }
   };
 }
 
@@ -149,12 +108,6 @@ test("etag preserved when server returns 200 with all-seen items and no ETag hea
     </channel></rss>`
   });
 
-  globalThis.DOMParser = class {
-    parseFromString(text) {
-      return createRssDoc("Feed", [makeItemNode("Old", "https://example.test/old", "already-seen-guid")]);
-    }
-  };
-
   const module = await import(`../sw.js?etag-cache-all-seen=${Date.now()}`);
   assert.equal(typeof msgRef.current, "function");
 
@@ -211,12 +164,6 @@ test("etag preserved when server returns 200 with new items and no ETag header",
     </channel></rss>`
   });
 
-  globalThis.DOMParser = class {
-    parseFromString() {
-      return createRssDoc("Feed2", [makeItemNode("Fresh", "https://example.test/fresh", "fresh-guid")]);
-    }
-  };
-
   const module = await import(`../sw.js?etag-cache-new-items=${Date.now()}`);
   assert.equal(typeof msgRef.current, "function");
 
@@ -268,12 +215,6 @@ test("title updated when parsed.items.length === 0 (empty feed response)", async
     headers: { get() { return ""; } },
     text: async () => `<rss version="2.0"><channel><title>My Empty Feed</title></channel></rss>`
   });
-
-  globalThis.DOMParser = class {
-    parseFromString() {
-      return createRssDoc("My Empty Feed", []);
-    }
-  };
 
   const module = await import(`../sw.js?title-empty-feed=${Date.now()}`);
   assert.equal(typeof msgRef.current, "function");

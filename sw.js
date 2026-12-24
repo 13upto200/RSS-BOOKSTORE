@@ -1,10 +1,11 @@
-import { getState, upsertFeed, getEnabledFeeds, updateSettings } from "./lib/storage.js";
+import { DEFAULT_SETTINGS, getState, patchExistingFeed, getEnabledFeeds, updateSettings } from "./lib/storage.js";
 import { fetchFeedAndParse } from "./lib/rss.js";
 import { ensureFeedFolder, addItemsToBookmarks, pruneOldBookmarks } from "./lib/bookmarks.js";
 import { createNativeClient } from "./lib/native.js";
 import { getFeedHostPattern, hasFeedHostPermission } from "./lib/permissions.js";
 import { normalizeHttpUrl } from "./lib/url_safety.js";
 import { collectFeedLinksFromDocument, probeCommonFeedPaths } from "./lib/discovery.js";
+import { t } from "./lib/i18n.js";
 import {
   buildSeenPatch,
   DEFAULT_EXPORT_FOLDER_NAME,
@@ -24,223 +25,189 @@ const DEFAULT_NATIVE_WATCH_INTERVAL_MS = 1000;
 
 let nativeFolderWatcher = null;
 
+// Deliveries, clean-up and folder events touch the same bookmarks: one job at a time. Otherwise the folder
+// watcher reports a file the extension has just written before its bookmark is known, and creates a second one.
+let queue = Promise.resolve();
+function inOrder(job) {
+  const run = queue.then(job);
+  queue = run.catch(() => {});
+  return run;
+}
+
+const report = (what) => (err) => console.warn(`[RSS-BOOKSTORE] ${what}:`, err?.message || err);
+
 // --- Lifecycle ---
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const raw = await chrome.storage.local.get(["settings", "feeds"]);
-  if (!raw.settings) {
-    await chrome.storage.local.set({
-      settings: { updateOnStartup: true, globalIntervalMinutes: 0, mode: "BOOKMARKS", exportRoot: "" },
-      feeds: raw.feeds || {}
-    });
-  }
+  const { settings } = await chrome.storage.local.get(["settings"]);
+  if (!settings) await chrome.storage.local.set({ settings: { ...DEFAULT_SETTINGS } });
   await ensureAlarm();
-  await ensureNativeFolderWatch();
-  console.log("[RSS-BOOK] Installed.");
+  await ensureNativeFolderWatch().catch(report("Folder watch"));
 });
 
 chrome.runtime.onStartup.addListener(async () => {
-  const { settings } = await getState();
-  if (settings?.updateOnStartup) {
-    await runUpdateCycle("startup");
-  }
   await ensureAlarm();
-  await ensureNativeFolderWatch();
-  console.log("[RSS-BOOK] Startup complete.");
+  const { settings } = await getState();
+  if (settings.updateOnStartup) await runUpdateCycle("startup");
+  else await ensureNativeFolderWatch().catch(report("Folder watch"));
 });
 
 // --- Alarms ---
 
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name !== ALARM_NAME) return;
-  await runUpdateCycle("alarm");
+  if (alarm.name === ALARM_NAME) await runUpdateCycle("alarm");
 });
 
-chrome.bookmarks.onRemoved.addListener((bookmarkId, removeInfo) => {
-  handleBookmarkRemoved(bookmarkId, removeInfo)
-    .catch((err) => console.error("[RSS-BOOK] Error syncing bookmark removal:", err));
+// A feed's own interval changes the alarm as well
+chrome.storage.onChanged?.addListener((changes, area) => {
+  const plan = (feeds) => Object.values(feeds || {}).map((f) => `${f?.enabled} ${f?.intervalMinutes}`).sort().join();
+  if (area !== "local" || !changes.feeds) return;
+  if (plan(changes.feeds.oldValue) !== plan(changes.feeds.newValue)) ensureAlarm().catch(report("Alarm"));
 });
+
+// Access granted, wherever the user clicked: fetch the feeds that were waiting for it
+chrome.permissions?.onAdded?.addListener(() => runUpdateCycle("access"));
+
+chrome.bookmarks.onRemoved.addListener((bookmarkId, removeInfo) => {
+  inOrder(() => handleBookmarkRemoved(bookmarkId, removeInfo)).catch(report("Bookmark removal"));
+});
+
+const minutes = (value) => (Number(value) > 0 ? Math.max(1, Number(value)) : 0);
+
+/** Minutes between two alarms: the shortest interval in use, 0 = no alarm. */
+export function alarmMinutes(settings, feeds) {
+  const all = [settings.globalIntervalMinutes, ...feeds.map((f) => f.intervalMinutes)].map(minutes).filter(Boolean);
+  return all.length ? Math.min(...all) : 0;
+}
 
 async function ensureAlarm() {
   const { settings } = await getState();
-  const interval = settings?.globalIntervalMinutes ?? 0;
+  const interval = alarmMinutes(settings, await getEnabledFeeds());
   const existing = await chrome.alarms.get(ALARM_NAME);
-
-  if (interval <= 0) {
-    if (existing) await chrome.alarms.clear(ALARM_NAME);
-    return;
-  }
-
-  if (!existing || Number(existing.periodInMinutes) !== interval) {
-    if (existing) await chrome.alarms.clear(ALARM_NAME);
-    await chrome.alarms.create(ALARM_NAME, { periodInMinutes: interval });
-  }
+  if ((Number(existing?.periodInMinutes) || 0) === interval) return;
+  if (existing) await chrome.alarms.clear(ALARM_NAME);
+  if (interval) await chrome.alarms.create(ALARM_NAME, { periodInMinutes: interval });
 }
 
 // --- Update Cycle ---
 
-async function runUpdateCycle(reason) {
-  console.log(`[RSS-BOOK] Update cycle (${reason})`);
-  const feeds = await getEnabledFeeds();
+/** Is it this feed's turn? `reason`: manual, startup, alarm, access. */
+export function isDue(feed, reason, settings, now = Date.now()) {
+  if (reason === "access") return !feed.lastFetch || Boolean(feed.lastError);
+  if (reason !== "alarm") return true;
+  const interval = minutes(feed.intervalMinutes) || minutes(settings.globalIntervalMinutes);
+  // The alarm may ring a few seconds early
+  return interval > 0 && now - (feed.lastFetch || 0) >= interval * 60_000 - 10_000;
+}
 
-  for (const feed of feeds) {
-    if (reason === "alarm" && feed.intervalMinutes > 0) {
-      const due = !feed.lastFetch || (Date.now() - feed.lastFetch) >= feed.intervalMinutes * 60_000;
-      if (!due) continue;
-    }
+async function runUpdateCycle(reason) {
+  await ensureNativeFolderWatch().catch(report("Folder watch"));
+  const { settings } = await getState();
+  for (const feed of await getEnabledFeeds()) {
+    if (!isDue(feed, reason, settings)) continue;
     try {
       await updateOneFeed(feed.id);
     } catch (err) {
-      console.error(`[RSS-BOOK] Error updating feed ${feed.url}:`, err);
+      report(`Feed ${feed.url}`)(err);
+      await patchExistingFeed(feed.id, { lastFetch: Date.now(), lastError: t("errUpdate") });
     }
   }
-
-  // Retention pass
-  for (const feed of feeds) {
-    try {
-      const { settings } = await getState();
-      if (usesBookmarks(settings?.mode)) {
-        await pruneOldBookmarks(feed);
-      }
-    } catch (err) {
-      console.error(`[RSS-BOOK] Error pruning feed ${feed.url}:`, err);
-    }
+  if (!usesBookmarks(settings.mode)) return;
+  for (const feed of await getEnabledFeeds()) {
+    await inOrder(() => pruneOldBookmarks(feed)).catch(report("Clean-up"));
   }
 }
 
 async function updateOneFeed(feedId) {
+  const { feeds } = await getState();
+  const feed = feeds[feedId];
+  if (!feed?.enabled) return;
+
+  const fail = (lastError) => patchExistingFeed(feedId, { lastFetch: Date.now(), lastError });
+  if (!getFeedHostPattern(feed.url)) return fail(t("errAddress"));
+  if (!(await hasFeedHostPermission(feed.url))) return fail(t("errNoAccess"));
+
+  const parsed = await fetchFeedAndParse(feed.url, { etag: feed.lastEtag, lastModified: feed.lastModified });
+  if (!parsed) return fail(t("errUnreachable"));
+  await inOrder(() => deliver(feedId, parsed));
+}
+
+async function deliver(feedId, parsed) {
+  // Read again: the user may have unsubscribed or changed the settings during the download
   const { settings, feeds } = await getState();
-  const feed = feeds?.[feedId];
-  if (!feed || !feed.enabled) return;
-  const mode = normalizeSyncMode(settings?.mode);
-  const feedHostPattern = getFeedHostPattern(feed.url);
+  const feed = feeds[feedId];
+  if (!feed?.enabled) return;
 
-  if (!feedHostPattern) {
-    await upsertFeed(feedId, {
-      lastFetch: Date.now(),
-      lastError: "Feed-URL muss mit http:// oder https:// beginnen"
-    });
-    return;
-  }
-
-  if (!(await hasFeedHostPermission(feed.url))) {
-    await upsertFeed(feedId, {
-      lastFetch: Date.now(),
-      lastError: `Hostzugriff fehlt: ${feedHostPattern}`
-    });
-    return;
-  }
-
-  const parsed = await fetchFeedAndParse(feed.url, {
-    etag: feed.lastEtag,
-    lastModified: feed.lastModified
-  });
-
-  if (!parsed) {
-    await upsertFeed(feedId, {
-      lastFetch: Date.now(),
-      lastError: "Feed nicht erreichbar oder ungültiges Format"
-    });
-    return;
-  }
-
-  if (parsed.items.length === 0) {
-    await upsertFeed(feedId, {
-      lastFetch: Date.now(),
-      lastError: "",
-      lastEtag: parsed.etag || feed.lastEtag,
-      lastModified: parsed.lastModified || feed.lastModified,
-      title: feed.title || parsed.title
-    });
-    return;
-  }
-
-  const feedForOutput = { ...feed, title: feed.title || parsed.title || feed.url };
+  const mode = normalizeSyncMode(settings.mode);
   const freshItems = selectFreshFeedItems(feed, parsed.items);
-  if (freshItems.length === 0) {
-    await upsertFeed(feedId, {
-      lastFetch: Date.now(),
-      lastError: "",
-      lastEtag: parsed.etag || feed.lastEtag,
-      lastModified: parsed.lastModified || feed.lastModified,
-      title: feed.title || parsed.title
-    });
-    return;
-  }
+  const more = selectFreshFeedItems(feed, parsed.items, Infinity).length > freshItems.length;
+  const patch = {
+    lastFetch: Date.now(),
+    lastError: "",
+    // Entries left over for next time: without these two the server sends the whole feed again
+    lastEtag: more ? "" : parsed.etag || feed.lastEtag,
+    lastModified: more ? "" : parsed.lastModified || feed.lastModified,
+    title: feed.title || parsed.title
+  };
+  if (freshItems.length === 0) return patchExistingFeed(feedId, patch);
 
-  let folderId = feed.bookmarkFolderId;
-  let deliveredCount = 0;
-  let newestTitles = freshItems.map(item => item.title || item.link);
-  let exportedPaths = [];
-  let bookmarkResult = null;
-  let nativeError = "";
-
-  if (usesNativeFolder(mode)) {
-    try {
-      const exportRoot = await resolveNativeExportRoot(settings);
-      const client = createNativeClient(settings.nativeHostName);
-      try {
-        const response = await client.exportItems(
-          exportRoot,
-          toNativeExportItems(feedForOutput, freshItems, settings),
-          { timeoutMs: settings.nativeTimeoutMs }
-        );
-        exportedPaths = Array.isArray(response.created)
-          ? response.created.filter(path => typeof path === "string" && path.trim())
-          : [];
-        const exportedCount = Number.isFinite(response.count) ? response.count : freshItems.length;
-        deliveredCount = Math.max(deliveredCount, exportedCount);
-      } finally {
-        client.disconnect();
-      }
-    } catch (err) {
-      nativeError = `Export-Zielordner konnte nicht automatisch ermittelt werden: ${err.message}`;
-      if (!usesBookmarks(mode)) {
-        await upsertFeed(feedId, {
-          lastFetch: Date.now(),
-          lastError: nativeError
-        });
-        return;
-      }
+  const feedForOutput = { ...feed, title: patch.title || feed.url };
+  if (usesBookmarks(mode)) {
+    patch.bookmarkFolderId = await ensureFeedFolder(feedForOutput, feed.bookmarkFolderId);
+    // Store the folder right away: whoever unsubscribes from now on knows it. If the feed is already gone, nobody does.
+    if (!(await patchExistingFeed(feedId, { bookmarkFolderId: patch.bookmarkFolderId }))) {
+      await chrome.bookmarks.remove(patch.bookmarkFolderId).catch(() => {}); // refuses folders with content
+      return;
     }
   }
 
+  let paths = [];
+  if (usesNativeFolder(mode)) {
+    try {
+      paths = await exportToFolder(settings, toNativeExportItems(feedForOutput, freshItems, settings));
+    } catch (err) {
+      patch.lastError = nativeErrorText(err);
+      if (!usesBookmarks(mode)) return patchExistingFeed(feedId, { lastFetch: Date.now(), lastError: patch.lastError });
+    }
+  }
+
+  let delivered = freshItems;
   if (usesBookmarks(mode)) {
-    folderId = await ensureFeedFolder(feedForOutput, folderId);
-    bookmarkResult = await addItemsToBookmarks(
-      { ...feedForOutput, bookmarkFolderId: folderId },
-      folderId,
-      freshItems,
-      { markSeen: false }
-    );
-    deliveredCount = Math.max(deliveredCount, bookmarkResult.addedCount);
-    newestTitles = bookmarkResult.newestTitles;
+    const bookmarks = await addItemsToBookmarks(patch.bookmarkFolderId, freshItems);
+    if (!paths.length) delivered = freshItems.slice(0, bookmarks.length);
+    if (bookmarks.length < freshItems.length) patch.lastError = t("errBookmarks");
+    if (paths.length) {
+      patch.nativePathByBookmarkId = mergeNativePathByBookmarkId(feed.nativePathByBookmarkId, bookmarks, paths);
+    }
   }
+  await patchExistingFeed(feedId, { ...patch, seen: buildSeenPatch(feed, delivered) });
+  if (delivered.length && feed.notify) {
+    await notify(feedForOutput.title, delivered).catch(report("Notification"));
+  }
+}
 
-  if (deliveredCount > 0 && feed.notify) {
-    await notify(feedForOutput.title, deliveredCount, newestTitles);
+async function withHost(settings, job) {
+  const client = createNativeClient(settings.nativeHostName);
+  try {
+    return await job(client);
+  } finally {
+    client.disconnect();
   }
+}
 
-  const patch = {
-    lastFetch: Date.now(),
-    lastError: nativeError,
-    lastEtag: parsed.etag || feed.lastEtag,
-    lastModified: parsed.lastModified || feed.lastModified,
-    title: feed.title || parsed.title,
-    seen: buildSeenPatch(feed, freshItems)
-  };
-  if (usesBookmarks(mode)) {
-    patch.bookmarkFolderId = folderId;
-  }
-  if (usesBookmarks(mode) && usesNativeFolder(mode) && bookmarkResult?.addedBookmarks?.length && exportedPaths.length) {
-    patch.nativePathByBookmarkId = mergeNativePathByBookmarkId(
-      feed.nativePathByBookmarkId,
-      bookmarkResult.addedBookmarks,
-      exportedPaths
-    );
-  }
+async function exportToFolder(settings, items) {
+  const exportRoot = await resolveNativeExportRoot(settings);
+  const { created } = await withHost(settings, (host) =>
+    host.exportItems(exportRoot, items, { timeoutMs: settings.nativeTimeoutMs }));
+  return Array.isArray(created) ? created : [];
+}
 
-  await upsertFeed(feedId, patch);
+function nativeErrorText(err) {
+  report("Native host")(err);
+  const message = String(err?.message);
+  if (/host not found/i.test(message)) return t("errHostMissing");
+  if (/forbidden/i.test(message)) return t("errHostForbidden");
+  return t("errHostFailed");
 }
 
 export async function handleBookmarkRemoved(bookmarkId, _removeInfo = {}) {
@@ -269,7 +236,7 @@ export async function handleBookmarkRemoved(bookmarkId, _removeInfo = {}) {
       timeoutMs: settings.nativeTimeoutMs
     });
     const feed = feeds?.[match.feedId] || {};
-    await upsertFeed(match.feedId, {
+    await patchExistingFeed(match.feedId, {
       nativePathByBookmarkId: removeNativePathForBookmark(feed.nativePathByBookmarkId, bookmarkId)
     });
     return response;
@@ -305,11 +272,15 @@ export async function ensureNativeFolderWatch() {
 
   stopNativeFolderWatch();
 
-  const client = createNativeClient(hostName);
+  const client = createNativeClient(hostName, {
+    // Helper gone: forget the watcher, so that the next update starts a new one
+    onDisconnect() {
+      if (nativeFolderWatcher?.client === client) nativeFolderWatcher = null;
+    }
+  });
   nativeFolderWatcher = { client, exportRoot, hostName };
   client.onEvent((event) => {
-    handleNativeFolderEvent(event)
-      .catch((err) => console.error("[RSS-BOOK] Error syncing native folder event:", err));
+    inOrder(() => handleNativeFolderEvent(event)).catch(report("Folder event"));
   });
 
   try {
@@ -362,13 +333,12 @@ export async function handleNativeFolderEvent(event) {
   return { ok: true, results };
 }
 
-async function notify(feedTitle, count, titles) {
-  const message = titles.slice(0, 3).map(t => "\u2022 " + t).join("\n");
+async function notify(feedTitle, items) {
   await chrome.notifications.create({
     type: "basic",
-    iconUrl: "icons/48.png",
-    title: `${feedTitle}: ${count} neu`,
-    message: message || "Neue Eintr\u00e4ge verf\u00fcgbar"
+    iconUrl: "icons/128.png",
+    title: t("notifyTitle", [feedTitle, String(items.length)]),
+    message: items.slice(0, 3).map((item) => `\u2022 ${item.title || item.link}`).join("\n")
   });
 }
 
@@ -378,33 +348,47 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.action === "updateAll") {
     runUpdateCycle("manual")
       .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+      .catch((err) => {
+        report("Update")(err);
+        sendResponse({ ok: false, error: t("errUpdate") });
+      });
     return true;
   }
   if (msg.action === "updateFeed") {
     updateOneFeed(msg.feedId)
       .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+      .catch((err) => {
+        report("Update")(err);
+        sendResponse({ ok: false, error: t("errUpdate") });
+      });
     return true;
   }
   if (msg.action === "restartNativeWatch") {
     ensureAlarm()
       .then(() => ensureNativeFolderWatch())
+      .then(async (response) => {
+        const { settings } = await getState();
+        if (!response.watching && usesNativeFolder(settings.mode)) await withHost(settings, (host) => host.ping());
+        return response;
+      })
       .then((response) => sendResponse({ ok: true, watch: response }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+      .catch((err) => sendResponse({ ok: false, error: nativeErrorText(err) }));
     return true;
   }
   if (msg.action === "resolveDefaultExportRoot") {
     getState()
-      .then(({ settings }) => resolveNativeExportRoot(settings))
+      .then(({ settings }) => resolveNativeExportRoot({ ...settings, exportRoot: "" }, { persist: false }))
       .then((exportRoot) => sendResponse({ ok: true, exportRoot }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+      .catch((err) => sendResponse({ ok: false, error: nativeErrorText(err) }));
     return true;
   }
   if (msg.action === "discoverFeeds") {
     discoverFeedsOnTab(msg.tabId)
       .then((feeds) => sendResponse({ ok: true, feeds }))
-      .catch((err) => sendResponse({ ok: false, error: err.message, feeds: [] }));
+      .catch((err) => {
+        report("Feed search")(err);
+        sendResponse({ ok: false, error: t("errPage"), feeds: [] });
+      });
     return true;
   }
 });
@@ -475,7 +459,11 @@ async function mirrorNativeEntryToBookmark(entry) {
 
   if (bookmarkId) {
     try {
-      await chrome.bookmarks.update(bookmarkId, { title, url: href });
+      const [bookmark] = await chrome.bookmarks.get(bookmarkId);
+      // Usually the echo of a file written here: nothing to do. Never take over the title,
+      // a file name cannot hold every character of it.
+      if (bookmark.url === href) return { ok: true, skipped: "unchanged" };
+      await chrome.bookmarks.update(bookmarkId, { url: href });
     } catch {
       bookmarkId = "";
     }
@@ -517,7 +505,7 @@ async function removeBookmarkForNativeEntry(entry) {
   }
 
   const feed = feeds?.[existing.feedId] || {};
-  await upsertFeed(existing.feedId, {
+  await patchExistingFeed(existing.feedId, {
     nativePathByBookmarkId: removeNativePathForBookmark(feed.nativePathByBookmarkId, existing.bookmarkId)
   });
 
@@ -556,7 +544,7 @@ async function persistNativeBookmarkSync(feedId, feed, bookmarkId, path, item, f
     patch.bookmarkFolderId = folderId;
   }
 
-  await upsertFeed(feedId, patch);
+  await patchExistingFeed(feedId, patch);
 }
 
 function findBookmarkMappingForNativeEntry(feeds, entry) {

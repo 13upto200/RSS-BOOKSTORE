@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "RSS-BOOKSTORE",
   "version": "1.0.0",
-  "description": "Erweiterte RSS/Atom-Extension mit Bookmark-Export und Native Messaging Sync.",
+  "description": "__MSG_extDescription__",
   "permissions": [
     "bookmarks",
     "storage",
@@ -33,5 +33,6 @@
     "16": "icons/16.png",
     "48": "icons/48.png",
     "128": "icons/128.png"
-  }
+  },
+  "default_locale": "en"
 }

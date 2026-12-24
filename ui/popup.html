@@ -1,15 +1,17 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <title translate="no">RSS-BOOKSTORE</title>
   <style>
-    /* RSS:BOOKSTORE Popup — Terminal-Refined Design v2 */
+    /* RSS-BOOKSTORE Popup — Terminal-Refined Design v2 */
     :root {
       --bg:             #0d1117;
       --surface:        #161b22;
       --surface2:       #1c2128;
       --text:           #c9d1d9;
-      --text-muted:     #6e7681;
+      --text-muted:     #8b949e;
+      --on-accent:      #0d1117;
       --text-bright:    #e6edf3;
       --border:         #21262d;
       --accent:         #00e676;
@@ -31,7 +33,8 @@
         --surface:        #fff;
         --surface2:       #f0f2f5;
         --text:           #1f2328;
-        --text-muted:     #656d76;
+        --text-muted:     #57606a;
+        --on-accent:      #fff;
         --text-bright:    #1f2328;
         --border:         #d0d7de;
         --accent:         #0a7a3e;
@@ -46,9 +49,10 @@
     }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      width: 320px;
+      width: 340px;
       font-family: var(--font-sans);
-      font-size: 12px;
+      font-size: 13px;
+      line-height: 1.4;
       color: var(--text);
       background: var(--bg);
       padding: 0;
@@ -81,53 +85,23 @@
       scrollbar-color: var(--border) transparent;
     }
     .feed-item {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding: 5px 12px;
+      padding: 6px 12px;
       border-bottom: 1px solid var(--border);
-      transition: background var(--transition);
     }
-    .feed-item:hover { background: var(--surface); }
     .feed-item:last-child { border-bottom: none; }
+    .feed-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
     .feed-name {
       font-weight: 500;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      max-width: 190px;
       color: var(--text-bright);
-      font-size: 12px;
     }
-    .feed-info {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-    .feed-count {
-      font-family: var(--font-mono);
-      font-size: 10px;
-      color: var(--accent);
-      background: var(--accent-dim);
-      padding: 1px 5px;
-      border-radius: 10px;
-    }
-    .feed-error {
-      font-size: 10px;
-      color: var(--error);
-      max-width: 110px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+    .feed-count { flex-shrink: 0; font-size: 12px; color: var(--text-muted); }
+    .feed-error { font-size: 12px; color: var(--error); }
     .empty {
       color: var(--text-muted);
-      font-style: italic;
-      padding: 20px 12px;
-      text-align: center;
-      font-size: 11px;
+      padding: 16px 12px;
     }
 
     /* Actions */
@@ -140,13 +114,14 @@
       background: var(--surface);
     }
     button {
+      min-height: 28px;
       padding: 5px 10px;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       background: var(--surface2);
       color: var(--text);
       cursor: pointer;
-      font-size: 11px;
+      font-size: 12px;
       font-family: var(--font-sans);
       transition: all var(--transition);
       white-space: nowrap;
@@ -157,21 +132,23 @@
     }
     button.primary {
       background: var(--accent);
-      color: #0d1117;
+      color: var(--on-accent);
       border-color: var(--accent);
       font-weight: 600;
     }
     button.primary:hover {
       background: var(--accent-hover);
       border-color: var(--accent-hover);
+      color: var(--on-accent);
     }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:disabled { opacity: .6; cursor: default; }
 
     /* Status */
     .status {
-      font-size: 10px;
+      font-size: 12px;
       color: var(--text-muted);
       padding: 4px 12px 6px;
-      font-family: var(--font-mono);
       min-height: 20px;
     }
     .status.success { color: var(--success); }
@@ -179,7 +156,7 @@
 
     /* Discover */
     .discover-section {
-      margin: 0 12px 8px;
+      margin: 8px 12px;
       padding: 8px 10px;
       background: var(--discover-bg);
       border: 1px solid var(--discover-border);
@@ -191,30 +168,30 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       padding: 4px 0;
-      font-size: 11px;
+      overflow-wrap: anywhere;
     }
-    .discover-item button { font-size: 10px; padding: 2px 7px; }
+    .discover-item button { min-width: 28px; }
     .discover-info {
-      font-size: 10px;
+      font-size: 12px;
       color: var(--text-muted);
       margin-bottom: 4px;
-      font-family: var(--font-mono);
     }
   </style>
 </head>
 <body>
   <div class="popup-header">
-    <span class="brand">RSS<span class="brand-sep">:</span>BOOKSTORE</span>
+    <span class="brand" translate="no">RSS-BOOKSTORE</span>
   </div>
-  <div id="feedList" class="feed-list" role="list" aria-label="Abonnierte Feeds"></div>
-  <div class="actions">
-    <button id="openFeedsBtn" class="primary">Lesezeichen öffnen</button>
-    <button id="updateBtn">Aktualisieren</button>
-    <button id="discoverBtn">Feed entdecken</button>
-    <button id="optionsBtn">Einstellungen</button>
-  </div>
+  <div id="feedList" class="feed-list" role="list" aria-label="Your feeds" data-i18n-aria-label="popupFeeds"></div>
   <div id="discoverSection" class="discover-section"></div>
+  <div class="actions">
+    <button id="updateBtn" class="primary" data-i18n="update">Load now</button>
+    <button id="discoverBtn" data-i18n="discover">Find feed</button>
+    <button id="openFeedsBtn" data-i18n="openBookmarks">Open bookmarks</button>
+    <button id="optionsBtn" data-i18n="settings">Settings</button>
+  </div>
   <div id="status" class="status" role="status" aria-live="polite" aria-atomic="true"></div>
   <script src="popup.js" type="module"></script>
 </body>

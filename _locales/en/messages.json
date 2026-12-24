@@ -1,0 +1,236 @@
+{
+  "uiLanguage": {
+    "message": "en"
+  },
+  "extDescription": {
+    "message": "Saves entries from RSS and Atom feeds as bookmarks and, if you like, as files in a Windows folder."
+  },
+  "untitled": {
+    "message": "Untitled"
+  },
+  "optionsTitle": {
+    "message": "RSS-BOOKSTORE: Settings"
+  },
+  "subtitle": {
+    "message": "Feeds as bookmarks and, if you like, as files in a folder."
+  },
+  "addFeedHeader": {
+    "message": "Add a feed"
+  },
+  "feedUrlLabel": {
+    "message": "Feed address"
+  },
+  "feedUrlHint": {
+    "message": "Your browser then asks whether the extension may read this website."
+  },
+  "add": {
+    "message": "Add"
+  },
+  "feedsHeader": {
+    "message": "Your feeds"
+  },
+  "noFeeds": {
+    "message": "No feeds yet. Add an address above or import a feed list."
+  },
+  "importList": {
+    "message": "Import feed list (OPML)"
+  },
+  "exportList": {
+    "message": "Export feed list (OPML)"
+  },
+  "exportFiles": {
+    "message": "Save bookmarks as files"
+  },
+  "accessHint": {
+    "message": "Feeds without access: $1. They are only loaded once you allow it."
+  },
+  "allowAll": {
+    "message": "Allow access for all"
+  },
+  "allow": {
+    "message": "Allow access"
+  },
+  "unsubscribe": {
+    "message": "Remove"
+  },
+  "unsubscribeNamed": {
+    "message": "Remove $1"
+  },
+  "askUnsubscribe": {
+    "message": "Remove “$1”? Its bookmarks stay."
+  },
+  "askUnsubscribeDelete": {
+    "message": "Remove “$1” and delete this feed's bookmark folder? Files on your computer stay."
+  },
+  "active": {
+    "message": "Active"
+  },
+  "notify": {
+    "message": "Notify me"
+  },
+  "interval": {
+    "message": "Load every … minutes"
+  },
+  "retention": {
+    "message": "Keep bookmarks for … days"
+  },
+  "feedHint": {
+    "message": "0 minutes = as set below. 0 days = keep forever. When synced with a folder, the file of an old bookmark is removed too."
+  },
+  "settingsHeader": {
+    "message": "Settings"
+  },
+  "updateOnStartup": {
+    "message": "Load all feeds when the browser starts"
+  },
+  "globalInterval": {
+    "message": "Load all feeds every … minutes"
+  },
+  "globalIntervalHint": {
+    "message": "0 = only at startup and when you click."
+  },
+  "rootFolder": {
+    "message": "Name of the bookmark folder"
+  },
+  "rootFolderHint": {
+    "message": "You find it under “Other bookmarks”. A new name renames it."
+  },
+  "deleteBookmarks": {
+    "message": "Also delete a feed's bookmarks when I remove it"
+  },
+  "mode": {
+    "message": "Save entries"
+  },
+  "modeBookmarks": {
+    "message": "as bookmarks only"
+  },
+  "modeFolder": {
+    "message": "as files in a folder only"
+  },
+  "modeSync": {
+    "message": "as bookmarks and files, kept in sync"
+  },
+  "syncHint": {
+    "message": "If you delete a bookmark, its file is deleted, and the other way round. New shortcuts (.url) in a feed's folder become bookmarks. This works while the browser is running."
+  },
+  "folder": {
+    "message": "Folder on your computer"
+  },
+  "folderHint": {
+    "message": "Leave empty: “RSS-BOOKSTORE” in your OneDrive."
+  },
+  "suggestFolder": {
+    "message": "Use OneDrive folder"
+  },
+  "setupTitle": {
+    "message": "Set up the helper (once, Windows only)"
+  },
+  "setupHint": {
+    "message": "Files are written by a small Python program. Open PowerShell in the extension's folder, run this command and restart the browser:"
+  },
+  "save": {
+    "message": "Save settings"
+  },
+  "saved": {
+    "message": "Saved."
+  },
+  "savedBut": {
+    "message": "Saved, but: $1"
+  },
+  "folderSet": {
+    "message": "Folder filled in. Click “Save settings” to use it."
+  },
+  "loading": {
+    "message": "Loading …"
+  },
+  "loaded": {
+    "message": "Feeds loaded."
+  },
+  "loadedBut": {
+    "message": "Feeds with a problem: $1"
+  },
+  "added": {
+    "message": "Added: $1"
+  },
+  "addNamed": {
+    "message": "Add $1"
+  },
+  "duplicate": {
+    "message": "You already have this feed."
+  },
+  "imported": {
+    "message": "New feeds: $1"
+  },
+  "listExported": {
+    "message": "Feed list saved."
+  },
+  "filesExported": {
+    "message": "Files saved: $1"
+  },
+  "popupFeeds": {
+    "message": "Your feeds"
+  },
+  "popupEmpty": {
+    "message": "No feeds yet. Open a website and click “Find feed”, or enter an address in the settings."
+  },
+  "openBookmarks": {
+    "message": "Open bookmarks"
+  },
+  "update": {
+    "message": "Load now"
+  },
+  "discover": {
+    "message": "Find feed"
+  },
+  "settings": {
+    "message": "Settings"
+  },
+  "found": {
+    "message": "Found: $1"
+  },
+  "nothingFound": {
+    "message": "No feed found on this page."
+  },
+  "never": {
+    "message": "never loaded"
+  },
+  "notifyTitle": {
+    "message": "$1, new entries: $2"
+  },
+  "errAddress": {
+    "message": "The address must start with http:// or https://."
+  },
+  "errNoAccess": {
+    "message": "Access to this website is not allowed yet."
+  },
+  "errUnreachable": {
+    "message": "Not reachable, or the address does not lead to a feed. If it redirects, enter the new address."
+  },
+  "errUpdate": {
+    "message": "Loading failed. Please try again."
+  },
+  "errBookmarks": {
+    "message": "The browser refused a bookmark. The rest follows next time."
+  },
+  "errHostMissing": {
+    "message": "The helper that writes files is missing. See “Set up the helper” in the settings."
+  },
+  "errHostForbidden": {
+    "message": "The helper does not know this extension. Run the command from the settings again."
+  },
+  "errHostFailed": {
+    "message": "The helper does not respond. Check that Python is installed and the folder can be reached."
+  },
+  "errPage": {
+    "message": "This page cannot be searched. Open a regular website."
+  },
+  "errOpml": {
+    "message": "There are no feeds in this file."
+  },
+  "errNoFiles": {
+    "message": "There are no bookmarks to save yet."
+  },
+  "errExport": {
+    "message": "Saving failed. Choose another folder."
+  }
+}

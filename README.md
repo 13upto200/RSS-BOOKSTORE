@@ -17,7 +17,7 @@
 > [!NOTE]
 > **AI / LLM Agent Indexing:** This repository provides machine-readable architecture and discovery metadata in [`llms.txt`](llms.txt). LLM agents and automated code assistants can reference `llms.txt` for contextual guidance on Manifest V3 extension structure and Python Native Messaging boundaries.
 
-> **Alpha — nicht produktiv getestet / Alpha — not production-tested**
+> **Alpha — not production-tested**
 > This is an alpha release. Core features are implemented and covered by automated
 > tests, but the extension has not been validated in sustained everyday use.
 > Use at your own risk. For a stable, store-distributed alternative see
@@ -37,10 +37,7 @@ graph TD
     D -->|Sync back| B
 ```
 
-RSS-BOOKSTORE ist die Power-User-Variante von RSS-BOOK: eine Manifest-V3-
-Browser-Erweiterung, die RSS-/Atom-Einträge als Lesezeichen speichert und sie
-über einen Native-Messaging-Host bidirektional mit einem Windows-Ordner
-synchronisieren kann. Lesen Sie die [deutsche Dokumentation (README_de.md)](README_de.md) für eine vollständige Anleitung auf Deutsch.
+Deutsche Anleitung: [README_de.md](README_de.md).
 
 ## Start Here
 
@@ -63,7 +60,8 @@ the simpler RSS-BOOK extension remains the store-friendly version.
 - RSS 2.0 and Atom feed updates
 - Bookmark output for Chromium browsers
 - Folder output as Windows `.url` files
-- Bidirectional sync between browser bookmarks and the export folder
+- Sync in both directions between bookmarks and folder while the browser is running (see the table below for what exactly)
+- Interface in English and German, following the browser language
 - Automatic OneDrive default export path: `OneDrive\RSS-BOOKSTORE`
 - Per-feed optional host permissions instead of blanket `<all_urls>`
 - Native Messaging host with install, dry-run, and uninstall support
@@ -129,13 +127,25 @@ Open the extension options page to add feeds and select a sync mode:
 
 | Mode | Bookmarks | Folder | Direction |
 |---|---:|---:|---|
-| `BOOKMARKS` | yes | no | feed to bookmarks |
-| `FOLDER` | no | yes | feed to `.url` files |
-| `SYNC` | yes | yes | bookmarks and folder stay mirrored |
+| as bookmarks only | yes | no | feed to bookmarks |
+| as files in a folder only | no | yes | feed to `.url` files |
+| as bookmarks and files, kept in sync | yes | yes | both, see below |
 
-In `FOLDER` or `SYNC` mode, the **OneDrive-Standard** button asks the Native
-Messaging host for the default export root and stores it in extension settings.
-New feeds request only their specific host permission when they are added.
+What the sync does, as long as the browser is running:
+
+- Deleting a bookmark deletes its file, and deleting a file deletes its bookmark.
+  This includes bookmarks removed because they are older than the days you set.
+- A new `.url` file in a feed's folder becomes a bookmark; a changed address is
+  taken over.
+- Bookmarks you add or rename yourself are not written to the folder, and changes
+  made to the folder while the browser is closed are not picked up.
+- If the whole folder disappears (drive unplugged, folder moved), nothing is deleted.
+
+The **Use OneDrive folder** button asks the Native Messaging host for the default
+folder. Each feed needs access to its own website; your browser asks when you add
+it. After importing a feed list, one click allows access for all of them.
+
+Each update takes at most 20 new entries per feed; the rest follows with the next one.
 
 ## Search Context
 
@@ -154,10 +164,12 @@ browser bookmarks and as local Windows `.url` files.
 
 ## Troubleshooting
 
-- If feed updates fail with a permission error, open options and grant host
-  access for that feed.
-- If folder export does nothing, run the installer with `-DryRun` and verify the
-  extension ID and browser registry target.
+- If a feed says that access is not allowed yet, open the settings and click
+  **Allow access**.
+- If a feed is not reachable although it opens in the browser, it may redirect to
+  another website. Enter the final address.
+- If the settings report a missing helper, run the command shown there (it already
+  contains your extension ID). `-DryRun` shows the plan without changing anything.
 - If the browser was already open while installing the host, restart the browser
   once so it reloads Native Messaging registrations.
 - If Python is not found, install Python or adjust `native_host\nm_host.bat` to

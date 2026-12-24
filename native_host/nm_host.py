@@ -24,6 +24,7 @@ from native_host.favextract_core import (
 HOST_NAME = "com.file_bricks.rss_bookstore"
 MAX_MESSAGE_BYTES = 1_000_000
 DEFAULT_EXPORT_FOLDER_NAME = "RSS-BOOKSTORE"
+WATCH_EVENT_ENTRIES = 200
 
 
 class NativeHostError(Exception):
@@ -264,6 +265,31 @@ def _diff_url_states(
     }
 
 
+def _keep_unreadable(
+    previous: Mapping[str, dict[str, object]],
+    current: dict[str, dict[str, object]],
+) -> dict[str, dict[str, object]]:
+    """Keep files that exist but cannot be read right now (sync client, half-written)."""
+    kept = {
+        key: entry
+        for key, entry in previous.items()
+        if key not in current and Path(str(entry["path"])).exists()
+    }
+    return {**current, **kept}
+
+
+def _split_changes(
+    changes: Mapping[str, list[Mapping[str, object]]], size: int = WATCH_EVENT_ENTRIES
+) -> Iterable[dict[str, list[Mapping[str, object]]]]:
+    """Cut a large change into events below the browser's message limit."""
+    flat = [(kind, entry) for kind, entries in changes.items() for entry in entries]
+    for start in range(0, len(flat), size):
+        event: dict[str, list[Mapping[str, object]]] = {"added": [], "removed": [], "modified": []}
+        for kind, entry in flat[start : start + size]:
+            event[kind].append(entry)
+        yield event
+
+
 def _change_count(changes: Mapping[str, list[Mapping[str, object]]]) -> int:
     return sum(len(items) for items in changes.values())
 
@@ -466,7 +492,6 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
         "ok": True,
         "watching": True,
         "baseDir": str(base_dir),
-        "state": previous_state,
     }
     request_id = message.get("requestId")
     if request_id is not None:
@@ -476,13 +501,23 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
     polls = 0
     while max_polls is None or polls < max_polls:
         time.sleep(interval_ms / 1000)
-        current_state = _snapshot_url_folder(base_dir)
-        response = _folder_change_response(base_dir, current_state, previous_state)
         polls += 1
-        if response["changed"]:
-            del response["changed"]
-            _write_message(stdout, response)
-            previous_state = current_state
+        # Drive unplugged or folder moved: that is not "the user deleted every entry"
+        if not base_dir.is_dir():
+            continue
+        current_state = _keep_unreadable(previous_state, _snapshot_url_folder(base_dir))
+        for changes in _split_changes(_diff_url_states(previous_state, current_state)):
+            _write_message(
+                stdout,
+                {
+                    "ok": True,
+                    "event": "folder_changed",
+                    "baseDir": str(base_dir),
+                    "changes": changes,
+                    "count": _change_count(changes),
+                },
+            )
+        previous_state = current_state
 
 
 def _handle_ping(_: Mapping[str, object]) -> dict[str, object]:
