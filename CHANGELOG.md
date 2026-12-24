@@ -8,7 +8,8 @@ Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/).
 ### Behoben / Fixed (2026-12-24)
 
 - **Feeds wurden im echten Browser nie geladen.** Der Leser brauchte `DOMParser`, den es im Hintergrunddienst nicht gibt; die Tests hatten ihn nachgebaut. Jetzt gilt der Leser aus RSS-BOOK, und ein Test verlangt, dass es ohne `DOMParser` geht.
-- **Kein Massenlöschen mehr:** War der Ordner kurz weg (Laufwerk getrennt) oder eine Datei gerade nicht lesbar, löschte der Abgleich die Lesezeichen.
+- **Kein Massenlöschen mehr:** War der Ordner weg, umbenannt oder neu angelegt (Laufwerk getrennt) oder eine Datei gerade nicht lesbar, löschte der Abgleich die Lesezeichen. Jetzt zählt eine Datei nur als gelöscht, wenn ihr Ordner noch derselbe ist. Wer einen ganzen Ordner löscht, behält deshalb die Lesezeichen.
+- Feeds mit mehr als 800 Einträgen lieferten die ältesten bei jedem Laden erneut.
 - **Abgleich:** Eigene Dateien kamen als „neu“ zurück und konnten Lesezeichen verdoppeln oder umbenennen („Was nun?“ → „Was nun_“). Große Ordner sprengten die Nachrichtengrenze des Browsers. Ein beendetes Hilfsprogramm galt weiter als laufend.
 - **Mehr als 20 neue Einträge:** Der Rest ging verloren, weil der Feed danach als unverändert galt.
 - **Gefundene und importierte Feeds** wurden ohne Zugriff angelegt und blieben leer. Jetzt fragt der Browser danach, nach einem Import einmal für alle.

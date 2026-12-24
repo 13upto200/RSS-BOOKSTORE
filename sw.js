@@ -180,7 +180,7 @@ async function deliver(feedId, parsed) {
       patch.nativePathByBookmarkId = mergeNativePathByBookmarkId(feed.nativePathByBookmarkId, bookmarks, paths);
     }
   }
-  await patchExistingFeed(feedId, { ...patch, seen: buildSeenPatch(feed, delivered) });
+  await patchExistingFeed(feedId, { ...patch, seen: buildSeenPatch(feed, delivered, Date.now(), parsed.items) });
   if (delivered.length && feed.notify) {
     await notify(feedForOutput.title, delivered).catch(report("Notification"));
   }

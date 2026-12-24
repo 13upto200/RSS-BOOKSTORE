@@ -117,7 +117,7 @@
     "message": "Ordner auf deinem Computer"
   },
   "folderHint": {
-    "message": "Leer lassen: „RSS-BOOKSTORE“ in deinem OneDrive."
+    "message": "Leer lassen: „RSS-BOOKSTORE“ in deinem OneDrive. Bei einem anderen Ordner bleiben die bisherigen Dateien, wo sie sind."
   },
   "suggestFolder": {
     "message": "OneDrive-Ordner eintragen"

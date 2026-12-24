@@ -117,7 +117,7 @@
     "message": "Folder on your computer"
   },
   "folderHint": {
-    "message": "Leave empty: “RSS-BOOKSTORE” in your OneDrive."
+    "message": "Leave empty: “RSS-BOOKSTORE” in your OneDrive. If you change the folder, existing files stay where they are."
   },
   "suggestFolder": {
     "message": "Use OneDrive folder"

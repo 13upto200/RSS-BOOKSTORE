@@ -69,6 +69,17 @@ test("feed item URL normalization rejects unsafe bookmark and native targets", (
   ]);
 });
 
+test("keys of entries still in the feed are never dropped", () => {
+  const items = Array.from({ length: 1000 }, (_, i) => ({ title: `T${i}`, link: `https://e.test/${i}` }));
+  let seen = { gone: 1 };
+  for (let round = 0; round < 60; round++) {
+    const fresh = selectFreshFeedItems({ seen }, items);
+    if (round >= 50) assert.equal(fresh.length, 0, "nothing comes twice");
+    if (fresh.length) seen = buildSeenPatch({ seen }, fresh, round + 2, items);
+  }
+  assert.equal(Object.keys(seen).length, 1000);
+});
+
 test("buildSeenPatch marks delivered items and trims oldest entries", () => {
   Date.now = () => 1_777_521_600_000;
   const oldSeen = Object.fromEntries(
@@ -80,7 +91,9 @@ test("buildSeenPatch marks delivered items and trims oldest entries", () => {
     [
       { title: "Fresh", link: "https://example.test/fresh", guid: "fresh" },
       { title: "No link", guid: "skip" }
-    ]
+    ],
+    Date.now(),
+    []
   );
 
   assert.equal(Object.keys(seen).length, 800);

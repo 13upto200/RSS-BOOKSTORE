@@ -16,6 +16,7 @@ from unittest.mock import patch
 from native_host.nm_host import (
     NativeHostError,
     _read_message,
+    _snapshot_url_folder,
     _split_changes,
     _stream_folder_watch,
     handle_request,
@@ -407,6 +408,70 @@ class ServeTests(unittest.TestCase):
             event = _read_message(stdout)
             self.assertEqual([entry["title"] for entry in event["changes"]["removed"]], ["b"])
             self.assertIsNone(_read_message(stdout), "only the deleted file may be reported")
+
+    def test_watch_folder_never_reports_files_of_a_renamed_folder_as_deleted(self) -> None:
+        def entry(folder: Path, name: str) -> None:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{name}.url").write_text("[InternetShortcut]\nURL=https://e.test/x\n", encoding="utf-8")
+
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir) / "RSS"
+            for name in ("a", "b", "c"):
+                entry(base / "feed", name)
+
+            def renamed_and_created_anew() -> None:
+                base.rename(base.with_name("away"))
+                entry(base / "feed", "new")
+
+            def nothing() -> None:
+                pass
+
+            def subfolder_renamed() -> None:
+                (base / "feed").rename(base / "other")
+
+            def deleted() -> None:
+                (base / "other" / "new.url").unlink()
+
+            steps = iter([renamed_and_created_anew, nothing, subfolder_renamed, nothing, deleted])
+            stdout = io.BytesIO()
+            with patch("native_host.nm_host.time.sleep", side_effect=lambda _: next(steps)()):
+                _stream_folder_watch({"baseDir": str(base), "maxPolls": 5}, stdout)
+
+            stdout.seek(0)
+            _read_message(stdout)
+            removed = []
+            while event := _read_message(stdout):
+                removed += [item["relativePath"] for item in event["changes"]["removed"]]
+            self.assertEqual(removed, ["other/new.url"])
+
+    def test_watch_folder_survives_a_folder_that_disappears_while_it_is_read(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir) / "RSS"
+            base.mkdir()
+            for name in ("a", "b"):
+                (base / f"{name}.url").write_text("[InternetShortcut]\nURL=https://e.test/x\n", encoding="utf-8")
+            snapshot = _snapshot_url_folder(base)
+
+            reads = iter([snapshot])
+
+            def read(folder: Path) -> dict[str, dict[str, object]]:
+                first = next(reads, None)
+                if first is not None:
+                    return first
+                if folder.exists():
+                    folder.rename(folder.with_name("away"))
+                return {"a.url": snapshot["a.url"]}
+
+            stdout = io.BytesIO()
+            with (
+                patch("native_host.nm_host.time.sleep"),
+                patch("native_host.nm_host._snapshot_url_folder", side_effect=read),
+            ):
+                _stream_folder_watch({"baseDir": str(base), "maxPolls": 2}, stdout)
+
+            stdout.seek(0)
+            _read_message(stdout)
+            self.assertIsNone(_read_message(stdout))
 
     def test_watch_folder_cuts_large_changes_into_small_events(self) -> None:
         added = [{"path": str(index)} for index in range(450)]

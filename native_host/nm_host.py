@@ -265,15 +265,48 @@ def _diff_url_states(
     }
 
 
-def _keep_unreadable(
+FolderId = tuple[int, int]
+
+
+def _folder_id(folder: Path) -> FolderId | None:
+    """Identity of a folder: a new one with the same name has another."""
+    try:
+        stat = folder.stat()
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino
+
+
+def _folder_ids(
+    state: Mapping[str, Mapping[str, object]], known: Mapping[str, FolderId | None]
+) -> dict[str, FolderId | None]:
+    """For each file the folder it was seen in. Asks the disk once per folder."""
+    ids = {folder: _folder_id(folder) for folder in {Path(str(entry["path"])).parent for entry in state.values()}}
+    return {key: ids[Path(str(entry["path"])).parent] or known.get(key) for key, entry in state.items()}
+
+
+def _keep_unavailable(
     previous: Mapping[str, dict[str, object]],
     current: dict[str, dict[str, object]],
+    seen_in: Mapping[str, FolderId | None],
 ) -> dict[str, dict[str, object]]:
-    """Keep files that exist but cannot be read right now (sync client, half-written)."""
+    """A file counts as deleted only if the folder it was seen in is still there and the file is not.
+
+    Folder renamed, moved, unplugged or created anew, file half-written or held by a sync client: keep it.
+    Deleting a whole folder therefore keeps its bookmarks. They are easy to delete, but could not be brought back.
+    """
+
+    def deleted(key: str, path: Path) -> bool:
+        home = seen_in.get(key)
+        if home is None or _folder_id(path.parent) != home or path.exists():
+            return False
+        # Asked again after looking for the file: the folder may disappear in between
+        return _folder_id(path.parent) == home
+
     kept = {
         key: entry
         for key, entry in previous.items()
-        if key not in current and Path(str(entry["path"])).exists()
+        if key not in current and not deleted(key, Path(str(entry["path"])))
     }
     return {**current, **kept}
 
@@ -488,6 +521,7 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
         )
 
     previous_state = _snapshot_url_folder(base_dir)
+    seen_in = _folder_ids(previous_state, {})
     initial_response: dict[str, object] = {
         "ok": True,
         "watching": True,
@@ -502,10 +536,9 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
     while max_polls is None or polls < max_polls:
         time.sleep(interval_ms / 1000)
         polls += 1
-        # Drive unplugged or folder moved: that is not "the user deleted every entry"
-        if not base_dir.is_dir():
-            continue
-        current_state = _keep_unreadable(previous_state, _snapshot_url_folder(base_dir))
+        found = _snapshot_url_folder(base_dir)
+        current_state = _keep_unavailable(previous_state, found, seen_in)
+        seen_in = {**seen_in, **_folder_ids(found, seen_in)}
         for changes in _split_changes(_diff_url_states(previous_state, current_state)):
             _write_message(
                 stdout,
