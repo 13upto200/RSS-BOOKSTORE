@@ -473,6 +473,34 @@ class ServeTests(unittest.TestCase):
             _read_message(stdout)
             self.assertIsNone(_read_message(stdout))
 
+    def test_watch_folder_survives_a_folder_that_is_swapped_while_it_is_read(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir) / "RSS"
+            base.mkdir()
+            for name in ("a", "b"):
+                (base / f"{name}.url").write_text("[InternetShortcut]\nURL=https://e.test/x\n", encoding="utf-8")
+            reads = 0
+
+            def read(folder: Path) -> dict[str, dict[str, object]]:
+                nonlocal reads
+                reads += 1
+                state = _snapshot_url_folder(folder)
+                if reads == 2:
+                    folder.rename(folder.with_name("away"))
+                    folder.mkdir()
+                return state
+
+            stdout = io.BytesIO()
+            with (
+                patch("native_host.nm_host.time.sleep"),
+                patch("native_host.nm_host._snapshot_url_folder", side_effect=read),
+            ):
+                _stream_folder_watch({"baseDir": str(base), "maxPolls": 3}, stdout)
+
+            stdout.seek(0)
+            _read_message(stdout)
+            self.assertIsNone(_read_message(stdout))
+
     def test_watch_folder_cuts_large_changes_into_small_events(self) -> None:
         added = [{"path": str(index)} for index in range(450)]
         events = list(_split_changes({"added": added, "removed": [], "modified": []}))

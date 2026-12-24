@@ -277,12 +277,21 @@ def _folder_id(folder: Path) -> FolderId | None:
     return stat.st_dev, stat.st_ino
 
 
-def _folder_ids(
-    state: Mapping[str, Mapping[str, object]], known: Mapping[str, FolderId | None]
-) -> dict[str, FolderId | None]:
-    """For each file the folder it was seen in. Asks the disk once per folder."""
-    ids = {folder: _folder_id(folder) for folder in {Path(str(entry["path"])).parent for entry in state.values()}}
-    return {key: ids[Path(str(entry["path"])).parent] or known.get(key) for key, entry in state.items()}
+def _read_url_folder(
+    base_dir: Path, known: Mapping[str, FolderId | None]
+) -> tuple[dict[str, dict[str, object]], dict[str, FolderId | None]]:
+    """Read all shortcuts, and for each the folder it was seen in.
+
+    That folder has to be the same before and after reading. If a sync client swaps it in between, the files
+    come from the old one, and the new one would count as the place they are missing from.
+    """
+    before = {Path(folder): _folder_id(Path(folder)) for folder, _, _ in os.walk(base_dir)}
+    state = _snapshot_url_folder(base_dir)
+    folders = {Path(str(entry["path"])).parent for entry in state.values()}
+    same = {folder: home for folder in folders if (home := _folder_id(folder)) and home == before.get(folder)}
+    return state, {
+        key: same.get(Path(str(entry["path"])).parent) or known.get(key) for key, entry in state.items()
+    }
 
 
 def _keep_unavailable(
@@ -520,8 +529,7 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
             maximum=1_000_000,
         )
 
-    previous_state = _snapshot_url_folder(base_dir)
-    seen_in = _folder_ids(previous_state, {})
+    previous_state, seen_in = _read_url_folder(base_dir, {})
     initial_response: dict[str, object] = {
         "ok": True,
         "watching": True,
@@ -536,9 +544,9 @@ def _stream_folder_watch(message: Mapping[str, object], stdout: BinaryIO) -> Non
     while max_polls is None or polls < max_polls:
         time.sleep(interval_ms / 1000)
         polls += 1
-        found = _snapshot_url_folder(base_dir)
+        found, found_in = _read_url_folder(base_dir, seen_in)
         current_state = _keep_unavailable(previous_state, found, seen_in)
-        seen_in = {**seen_in, **_folder_ids(found, seen_in)}
+        seen_in = {**seen_in, **found_in}
         for changes in _split_changes(_diff_url_states(previous_state, current_state)):
             _write_message(
                 stdout,
